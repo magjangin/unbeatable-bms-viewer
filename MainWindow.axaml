@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="UnbeatableBmsViewer.MainWindow"
+        Title="UNBEATABLE BMS Viewer"
+        Width="1360" Height="820"
+        MinWidth="960" MinHeight="600"
+        Background="#16181F">
+  <Grid RowDefinitions="Auto,*" Margin="12" RowSpacing="10">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBox x:Name="PathBox" Grid.Column="0" PlaceholderText="UNBEATABLE 설치 폴더 경로" />
+      <Button Grid.Column="1" Content="폴더 스캔" Click="OnScanClicked" />
+      <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#8A94A8" Text="준비됨" />
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="340,*" ColumnSpacing="12">
+      <Grid Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="8">
+        <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="곡 검색 (제목 / 아티스트)..." TextChanged="OnSearchChanged" />
+        <ListBox x:Name="SongList" Grid.Row="1" SelectionChanged="OnSongSelected"
+                 Background="#15171F" BorderBrush="#2A2F3D" BorderThickness="1" CornerRadius="4" />
+      </Grid>
+
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="10">
+        <Border Grid.Row="0" Padding="14" CornerRadius="8" Background="#1F222C" BorderBrush="#2E3342" BorderThickness="1">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <TextBlock x:Name="SongTitleText" Grid.Row="0" FontSize="18" FontWeight="Bold" Foreground="#F4F7FC" Text="곡을 선택하세요" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="ChartInfoText" Grid.Row="1" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#B4BFD4" Text="곡과 난이도를 선택하면 BMS가 표시됩니다." />
+            <WrapPanel Grid.Row="2" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+              <TextBlock Text="난이도:" VerticalAlignment="Center" Foreground="#A9B3C4" />
+              <ComboBox x:Name="ChartCombo" Width="210" SelectionChanged="OnChartSelected" />
+              <Button x:Name="ExportBmsBtn" Content=".bms 내보내기" Click="OnExportBmsClicked" IsEnabled="False" />
+              <Button x:Name="CopyBmsBtn" Content="BMS 복사" Click="OnCopyBmsClicked" IsEnabled="False" />
+              <Button x:Name="ExportPkgBtn" Content="폴더째 추출 (ogg+BMS)" Click="OnExportPackageClicked" IsEnabled="False" />
+            </WrapPanel>
+          </Grid>
+        </Border>
+
+        <TabControl Grid.Row="1">
+          <TabItem Header="변환된 BMS (.bms)">
+            <TextBox x:Name="BmsPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
+          </TabItem>
+          <TabItem Header="원본 비트맵 (.osu)">
+            <TextBox x:Name="RawPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
+          </TabItem>
+        </TabControl>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>
