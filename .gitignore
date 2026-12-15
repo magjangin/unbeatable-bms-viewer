@@ -1,4 +1,4 @@
-bin/
+﻿bin/
 obj/
 .vs/
 *.user
@@ -10,3 +10,4 @@ obj/
 .vscode/
 Thumbs.db
 .DS_Store
+publish/
