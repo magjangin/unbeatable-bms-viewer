@@ -11,7 +11,13 @@ public static class UnbeatableScanner
 {
     public const string DefaultGamePath = @"H:\steam\steamapps\common\UNBEATABLE";
 
-    public static IReadOnlyList<SongEntry> ScanSongs(string gameRoot)
+    public static IReadOnlyList<SongEntry> ScanSongs(string gameRoot) => ScanSongs(gameRoot, failures: null);
+
+    /// <summary>
+    /// 곡 목록을 스캔한다. 읽지 못한 번들/에셋 파일은 건너뛰고, <paramref name="failures"/>가 있으면
+    /// "파일 이름: 원인" 형식으로 모아 화면에 알릴 수 있게 한다.
+    /// </summary>
+    public static IReadOnlyList<SongEntry> ScanSongs(string gameRoot, ICollection<string>? failures)
     {
         if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
             return [];
@@ -24,14 +30,14 @@ public static class UnbeatableScanner
         // 1. resources.assets (공식 본편 비트맵)
         string resAssets = Path.Combine(dataDir, "resources.assets");
         if (File.Exists(resAssets))
-            ScanAssetsFile(resAssets, isBundle: false, allCharts);
+            ScanAssetsFile(resAssets, isBundle: false, allCharts, failures);
 
         // 2. StreamingAssets/DLC/*.dlc (DLC Unity AssetBundle)
         string dlcDir = Path.Combine(dataDir, "StreamingAssets", "DLC");
         if (Directory.Exists(dlcDir))
         {
             foreach (var dlc in Directory.GetFiles(dlcDir, "*.dlc"))
-                ScanAssetsFile(dlc, isBundle: true, allCharts);
+                ScanAssetsFile(dlc, isBundle: true, allCharts, failures);
         }
 
         // 곡별로 그룹핑 (Title + AudioFilename 기준)
@@ -56,7 +62,8 @@ public static class UnbeatableScanner
     private static void ScanAssetsFile(
         string filePath,
         bool isBundle,
-        List<(OsuBeatmapParser.OsuHeader Header, ChartSlot Slot)> output)
+        List<(OsuBeatmapParser.OsuHeader Header, ChartSlot Slot)> output,
+        ICollection<string>? failures)
     {
         var am = new AssetsManager();
         try
@@ -110,8 +117,8 @@ public static class UnbeatableScanner
         }
         catch (Exception ex)
         {
-            // 비호환 번들 무시하되 원인은 stderr로 남김
-            Console.Error.WriteLine($"[UnbeatableScanner] 번들/에셋 스캔 실패 ({filePath}): {ex.Message}");
+            // 비호환 번들은 건너뛰되, 창 앱에서는 콘솔 출력이 보이지 않으므로 호출한 쪽(상태 표시줄)에 넘긴다.
+            failures?.Add($"{Path.GetFileName(filePath)}: {ex.Message}");
         }
         finally
         {
@@ -125,36 +132,59 @@ public static class UnbeatableScanner
         bytes = null;
         try
         {
-            var reader = file.Reader;
-            long assetStart = info.GetAbsoluteByteOffset(file);
-            long streamLen = reader.BaseStream.Length;
-            if (assetStart < 0 || assetStart > streamLen) return false;
-            long assetEnd = info.ByteSize > 0 && info.ByteSize <= streamLen - assetStart
-                ? assetStart + info.ByteSize
-                : streamLen;
-
-            reader.Position = assetStart;
-            if (assetEnd - reader.Position < 4) return false;
-            int nameLen = reader.ReadInt32();
-            if (nameLen < 0 || nameLen > 4096 || nameLen > assetEnd - reader.Position) return false;
-            byte[] nameBytes = reader.ReadBytes(nameLen);
-            if (nameBytes.Length != nameLen) return false;
-            name = Encoding.UTF8.GetString(nameBytes);
-
-            reader.Align();
-            if (assetEnd - reader.Position < 4) return false;
-            int scriptLen = reader.ReadInt32();
-            if (scriptLen < 0 || scriptLen > 32 * 1024 * 1024 || scriptLen > assetEnd - reader.Position) return false;
-            byte[] scriptBytes = reader.ReadBytes(scriptLen);
-            if (scriptBytes.Length != scriptLen) return false;
-            bytes = scriptBytes;
-            return true;
+            return TryReadTextAssetPayload(file.Reader, info.GetAbsoluteByteOffset(file), info.ByteSize, out name, out bytes);
         }
         catch
         {
             return false;
         }
     }
+
+    /// <summary>TextAsset 본문(이름 길이·이름·정렬·스크립트 길이·스크립트)의 최대 크기.</summary>
+    public const int MaxTextAssetScriptBytes = 32 * 1024 * 1024;
+
+    /// <summary>
+    /// TypeTree 없는 TextAsset 바이너리를 직접 읽는다. 모든 길이는 에셋 범위(<paramref name="assetStart"/>부터
+    /// <paramref name="byteSize"/>, 0 이하이거나 스트림 밖이면 스트림 끝까지) 안에 있어야 하며,
+    /// 음수·초과 길이는 메모리를 잡기 전에 거부한다.
+    /// </summary>
+    public static bool TryReadTextAssetPayload(AssetsFileReader reader, long assetStart, long byteSize, out string? name, out byte[]? bytes)
+    {
+        name = null;
+        bytes = null;
+
+        long streamLen = reader.BaseStream.Length;
+        if (assetStart < 0 || assetStart > streamLen) return false;
+        long assetEnd = byteSize > 0 && byteSize <= streamLen - assetStart
+            ? assetStart + byteSize
+            : streamLen;
+
+        reader.Position = assetStart;
+        if (assetEnd - reader.Position < 4) return false;
+        int nameLen = reader.ReadInt32();
+        if (nameLen < 0 || nameLen > 4096 || nameLen > assetEnd - reader.Position) return false;
+        byte[] nameBytes = reader.ReadBytes(nameLen);
+        if (nameBytes.Length != nameLen) return false;
+
+        reader.Align();
+        if (assetEnd - reader.Position < 4) return false;
+        int scriptLen = reader.ReadInt32();
+        if (scriptLen < 0 || scriptLen > MaxTextAssetScriptBytes || scriptLen > assetEnd - reader.Position) return false;
+        byte[] scriptBytes = reader.ReadBytes(scriptLen);
+        if (scriptBytes.Length != scriptLen) return false;
+
+        name = Encoding.UTF8.GetString(nameBytes);
+        bytes = scriptBytes;
+        return true;
+    }
+
+    /// <summary>스캔 결과 문구. 읽지 못한 파일이 있으면 개수와 첫 번째 원인을 덧붙인다.</summary>
+    public static string FormatScanSummary(int songCount, IReadOnlyList<string> failures) => failures.Count switch
+    {
+        0 => $"{songCount}곡 발견",
+        1 => $"{songCount}곡 발견 — 읽지 못한 파일 1개: {failures[0]}",
+        _ => $"{songCount}곡 발견 — 읽지 못한 파일 {failures.Count}개 (첫 번째: {failures[0]})",
+    };
 
     public static ParsedChart LoadChart(SongEntry song, ChartSlot slot)
         => OsuBeatmapParser.Parse(song.Id, slot.Difficulty, slot.RawOsuText);

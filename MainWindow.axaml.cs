@@ -45,10 +45,11 @@ public partial class MainWindow : Window
 
         try
         {
-            var songs = await Task.Run(() => UnbeatableScanner.ScanSongs(root));
+            var failures = new List<string>();
+            var songs = await Task.Run(() => UnbeatableScanner.ScanSongs(root, failures));
             _allSongs = songs.ToList();
             ApplyFilter();
-            StatusText.Text = $"{_allSongs.Count}곡 발견";
+            StatusText.Text = UnbeatableScanner.FormatScanSummary(_allSongs.Count, failures);
         }
         catch (Exception ex)
         {
