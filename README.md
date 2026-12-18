@@ -1,3 +1,5 @@
+[한국어](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 # unbeatable-bms-viewer
 
 **UNBEATABLE** 전용 독립 BMS 뷰어 & 추출기입니다.
