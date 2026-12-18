@@ -12,6 +12,18 @@ A standalone BMS viewer & exporter for **UNBEATABLE**.
 - Converts to `.bms` in the `#BMSEDITER_PROFILE unbeatable` format (`16/11/12` right, `13/14/15` left, `18` flip)
 - Extracts FMOD FSB5 audio from `BGM.bank` / `Master.bank`, and supports whole-folder export
 
+## BMS Output Rules
+- Channels and keysound codes follow the `#BMSEDITER_PROFILE` format above.
+- Audio offset: measure 0 is the first (uninherited) timing point; earlier notes are shifted by whole measures and the offset accounts for it. `#BMSEDITER_OFFSET <ms>` is written right below `#BMSEDITER_PROFILE` in `0.####` format and omitted when 0 (editor rule: chart time = audio time + ms/1000, limited to ±60000 ms).
+- Collisions: events that land on the same channel and slot (192 per measure) are never overwritten. A hold end wins and the following hold start/note is moved 1/768 measure later; distinct times that round to the same slot are placed at their own 1/768 position. Truly simultaneous notes that still cannot be placed are merged, and the status bar shows a "N notes overlapped and were merged" warning.
+- BPM table: BPM values are rounded to the printed precision (3 decimals) and registered once in `#BPM01-FF`; beyond 255 distinct values the remaining changes cannot be written and a warning is shown.
+- File names: Windows-invalid characters in bundle/asset names (`<>:"/\|?*`, control characters) become `_`, trailing dots/spaces are removed, reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`) get a `_` prefix, and duplicates within one folder export become `name (2).bms`.
+
+## Known Limitations
+- In chained holds (end and next start at the same instant) the next start is written 1/768 measure late.
+- `Brawl` notes with the hold bit are written as regular holds (`04`/`05`) because the profile has no Brawl hold-end code (in-game behaviour unverified).
+- In a folder export, repeated difficulty names are saved as `Hard (2).bms` and so on.
+
 ## Build & Run
 ```powershell
 dotnet build UnbeatableBmsViewer.csproj -c Release
