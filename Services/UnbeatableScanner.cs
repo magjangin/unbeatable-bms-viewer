@@ -108,9 +108,10 @@ public static class UnbeatableScanner
                 output.Add((header, new ChartSlot(name ?? header.Title, header.Version, filePath, isBundle, info.PathId, fullText)));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 비호환 번들 무시
+            // 비호환 번들 무시하되 원인은 stderr로 남김
+            Console.Error.WriteLine($"[UnbeatableScanner] 번들/에셋 스캔 실패 ({filePath}): {ex.Message}");
         }
         finally
         {
@@ -125,14 +126,28 @@ public static class UnbeatableScanner
         try
         {
             var reader = file.Reader;
-            reader.Position = info.GetAbsoluteByteOffset(file);
+            long assetStart = info.GetAbsoluteByteOffset(file);
+            long streamLen = reader.BaseStream.Length;
+            if (assetStart < 0 || assetStart > streamLen) return false;
+            long assetEnd = info.ByteSize > 0 && info.ByteSize <= streamLen - assetStart
+                ? assetStart + info.ByteSize
+                : streamLen;
+
+            reader.Position = assetStart;
+            if (assetEnd - reader.Position < 4) return false;
             int nameLen = reader.ReadInt32();
-            if (nameLen < 0 || nameLen > 4096) return false;
-            name = Encoding.UTF8.GetString(reader.ReadBytes(nameLen));
+            if (nameLen < 0 || nameLen > 4096 || nameLen > assetEnd - reader.Position) return false;
+            byte[] nameBytes = reader.ReadBytes(nameLen);
+            if (nameBytes.Length != nameLen) return false;
+            name = Encoding.UTF8.GetString(nameBytes);
+
             reader.Align();
+            if (assetEnd - reader.Position < 4) return false;
             int scriptLen = reader.ReadInt32();
-            if (scriptLen < 0 || scriptLen > 32 * 1024 * 1024) return false;
-            bytes = reader.ReadBytes(scriptLen);
+            if (scriptLen < 0 || scriptLen > 32 * 1024 * 1024 || scriptLen > assetEnd - reader.Position) return false;
+            byte[] scriptBytes = reader.ReadBytes(scriptLen);
+            if (scriptBytes.Length != scriptLen) return false;
+            bytes = scriptBytes;
             return true;
         }
         catch
@@ -202,7 +217,7 @@ public static class UnbeatableScanner
         => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
     private static string SanitizeId(string title)
-        => string.Concat(title.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+        => FileNameSanitizer.Sanitize(title, "untitled");
 
     private static int DifficultyOrder(string diff) => diff.ToLowerInvariant() switch
     {
