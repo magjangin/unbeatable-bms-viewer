@@ -16,7 +16,8 @@ public partial class MainWindow : Window
     private ParsedChart? _currentChart;
     private string _currentBms = string.Empty;
     private string _currentWarning = string.Empty;
-    // 늦게 끝난 이전 로드 결과가 현재 선택을 덮어쓰지 않도록 요청 세대 번호로 구분
+    // 늦게 끝난 이전 스캔/로드 결과가 현재 상태를 덮어쓰지 않도록 요청 세대 번호로 구분
+    private int _scanGeneration;
     private int _chartLoadGeneration;
     private bool _exportBusy;
 
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
     private async Task ScanAsync()
     {
         string root = PathBox.Text ?? string.Empty;
+        int scanGeneration = ++_scanGeneration;
         StatusText.Text = "스캔 중...";
         _chartLoadGeneration++;
         SongList.ItemsSource = null;
@@ -41,19 +43,24 @@ public partial class MainWindow : Window
         _currentBms = string.Empty;
         _currentWarning = string.Empty;
         SongTitleText.Text = "곡을 선택하세요";
+        ChartInfoText.Text = "곡과 난이도를 선택하면 BMS가 표시됩니다.";
+        BmsPreviewBox.Text = string.Empty;
+        RawPreviewBox.Text = string.Empty;
         UpdateExportButtons();
 
         try
         {
             var failures = new List<string>();
             var songs = await Task.Run(() => UnbeatableScanner.ScanSongs(root, failures));
+            if (scanGeneration != _scanGeneration) return;
             _allSongs = songs.ToList();
             ApplyFilter();
             StatusText.Text = UnbeatableScanner.FormatScanSummary(_allSongs.Count, failures);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"스캔 실패: {ex.Message}";
+            if (scanGeneration == _scanGeneration)
+                StatusText.Text = $"스캔 실패: {ex.Message}";
         }
     }
 
@@ -107,8 +114,12 @@ public partial class MainWindow : Window
 
         try
         {
-            var chart = await Task.Run(() => UnbeatableScanner.LoadChart(song, slot));
-            var export = await Task.Run(() => BmsExporter.Export(chart, song.Title));
+            var (chart, export) = await Task.Run(() =>
+            {
+                var c = UnbeatableScanner.LoadChart(song, slot);
+                var ex = BmsExporter.Export(c, song.Title);
+                return (c, ex);
+            });
             if (generation != _chartLoadGeneration) return; // 그 사이 다른 곡/차트가 선택됨
             string bms = export.Text;
             _currentChart = chart;
@@ -146,6 +157,7 @@ public partial class MainWindow : Window
             });
             if (file == null) return;
             await using var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek) stream.SetLength(0);
             await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
             await writer.WriteAsync(bms);
             StatusText.Text = WithWarning($"저장됨: {file.Name}", warning);
@@ -202,7 +214,6 @@ public partial class MainWindow : Window
             StatusText.Text = $"{song.Title} 추출 중 (오디오 + BMS)...";
 
             string outDir = Path.Combine(parentDir, FileNameSanitizer.Sanitize(song.Id, "song"));
-            Directory.CreateDirectory(outDir);
 
             int bmsSaved = 0;
             int mergedNotes = 0;
@@ -210,10 +221,12 @@ public partial class MainWindow : Window
             bool audioSaved = false;
             await Task.Run(() =>
             {
+                Directory.CreateDirectory(outDir);
                 var audio = UnbeatableScanner.ExtractAudioBytes(root, song);
                 if (audio is { } a)
                 {
-                    File.WriteAllBytes(Path.Combine(outDir, $"music.{a.Ext}"), a.Bytes);
+                    string ext = FileNameSanitizer.Sanitize(a.Ext.TrimStart('.'), "bin");
+                    File.WriteAllBytes(Path.Combine(outDir, $"music.{ext}"), a.Bytes);
                     audioSaved = true;
                 }
 

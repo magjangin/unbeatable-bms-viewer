@@ -1,5 +1,8 @@
+using System.Buffers.Binary;
 using System.Text;
 using AssetsTools.NET;
+using UnbeatableBmsViewer.Models;
+using UnbeatableBmsViewer.Parsers;
 using UnbeatableBmsViewer.Services;
 using Xunit;
 
@@ -113,5 +116,95 @@ public sealed class ResourceGuardTests
         Assert.Equal("3곡 발견", UnbeatableScanner.FormatScanSummary(3, []));
         Assert.Equal("3곡 발견 — 읽지 못한 파일 1개: a.dlc: bad", UnbeatableScanner.FormatScanSummary(3, ["a.dlc: bad"]));
         Assert.Equal("0곡 발견 — 읽지 못한 파일 2개 (첫 번째: a.dlc: bad)", UnbeatableScanner.FormatScanSummary(0, ["a.dlc: bad", "b.dlc: bad"]));
+    }
+
+    private static byte[] MakeFsb5Header(uint version, uint numSamples, uint sampleHeadersSize, uint nameTableSize, uint dataSize)
+    {
+        byte[] hdr = new byte[24];
+        Encoding.ASCII.GetBytes("FSB5").CopyTo(hdr, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(hdr.AsSpan(4, 4), version);
+        BinaryPrimitives.WriteUInt32LittleEndian(hdr.AsSpan(8, 4), numSamples);
+        BinaryPrimitives.WriteUInt32LittleEndian(hdr.AsSpan(12, 4), sampleHeadersSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(hdr.AsSpan(16, 4), nameTableSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(hdr.AsSpan(20, 4), dataSize);
+        return hdr;
+    }
+
+    [Fact]
+    public void Fsb5Header_AcceptsValidV1AndRejectsInvalidOrOutOfBounds()
+    {
+        byte[] valid = MakeFsb5Header(version: 1, numSamples: 2, sampleHeadersSize: 16, nameTableSize: 8, dataSize: 100);
+        Assert.True(UnbeatableScanner.TryReadFsb5Length(valid, 184, out long len));
+        Assert.Equal(184, len);
+        Assert.False(UnbeatableScanner.TryReadFsb5Length(valid, 183, out _));
+
+        byte[] badVer = MakeFsb5Header(version: 2, numSamples: 1, sampleHeadersSize: 8, nameTableSize: 0, dataSize: 16);
+        Assert.False(UnbeatableScanner.TryReadFsb5Length(badVer, 1024, out _));
+
+        byte[] zeroSamples = MakeFsb5Header(version: 1, numSamples: 0, sampleHeadersSize: 0, nameTableSize: 0, dataSize: 16);
+        Assert.False(UnbeatableScanner.TryReadFsb5Length(zeroSamples, 1024, out _));
+
+        byte[] huge = MakeFsb5Header(version: 1, numSamples: 1, sampleHeadersSize: uint.MaxValue, nameTableSize: uint.MaxValue, dataSize: uint.MaxValue);
+        Assert.False(UnbeatableScanner.TryReadFsb5Length(huge, long.MaxValue, out _));
+    }
+
+    [Fact]
+    public void Parser_IgnoresOverflowBpmAndExtremeX_AndKeepsTitleUnicode()
+    {
+        const string osu = """
+            osu file format v14
+
+            [Metadata]
+            TitleUnicode: fallback
+            Title: AsciiTitle
+            Version: Hard
+
+            [TimingPoints]
+            0,1e-305,4,1,0,100,1,0
+            0,500,4,1,0,100,1,0
+
+            [HitObjects]
+            1e20,192,500,1,0,0:0:0:0:
+            """;
+
+        var chart = OsuBeatmapParser.Parse("fallback", "Hard", osu);
+        Assert.Equal("fallback", chart.Title);
+        Assert.Equal(120.0, chart.InitialBpm, 6);
+        Assert.Single(chart.Notes);
+        Assert.True(double.IsFinite(chart.Notes[0].MeasureBeat));
+        Assert.Equal(2, chart.Notes[0].HeightIndex); // clamped to lane 6 (Mid)
+    }
+
+    [Fact]
+    public void EventGrid_RejectsNonFiniteAndExcessiveMeasures()
+    {
+        var grid = new BmsEventGrid();
+        Assert.False(grid.PlaceTap(double.NaN, "16", "01"));
+        Assert.False(grid.PlaceTap(double.PositiveInfinity, "16", "01"));
+        Assert.False(grid.PlaceTap(BmsEventGrid.MaxMeasure + 1.0, "16", "01"));
+        Assert.Equal(3, grid.MergedCount);
+    }
+
+    [Fact]
+    public void Exporter_SkipsBpmThatRoundsToZero()
+    {
+        var chart = new ParsedChart(
+            "song", "Title", "Artist", "Hard", 120.0, 2.0,
+            [new ParsedNote(0.0, 0.0, 0.0, 0.0, 0, 0, "Default")],
+            [new BpmEvent(0.0, 0.0, 120.0), new BpmEvent(1.0, 0.5, 0.0001)],
+            "");
+
+        var result = BmsExporter.Export(chart);
+        Assert.DoesNotContain("#BPM01", result.Text);
+        Assert.Contains("유효하지 않은 BPM 변경 1개", result.WarningText);
+    }
+
+    [Fact]
+    public void Sanitize_DoesNotSplitTrailingSurrogatePair()
+    {
+        string input = new string('a', 119) + "🎵"; // 119 + 2 UTF-16 code units = 121
+        string sanitized = FileNameSanitizer.Sanitize(input);
+        Assert.Equal(119, sanitized.Length);
+        Assert.False(char.IsHighSurrogate(sanitized[^1]));
     }
 }

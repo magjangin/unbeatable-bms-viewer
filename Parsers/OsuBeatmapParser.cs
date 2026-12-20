@@ -11,14 +11,18 @@ public static class OsuBeatmapParser
     public sealed record OsuHeader(string Title, string Artist, string Version, string AudioFilename);
 
     public static OsuHeader ParseHeader(string raw, string fallbackName)
+        => ParseHeaderFromLines(raw.Split('\n'), fallbackName);
+
+    private static OsuHeader ParseHeaderFromLines(string[] lines, string fallbackName)
     {
         string title = fallbackName;
+        bool hasTitleUnicode = false;
         string artist = "";
         string version = "Normal";
         string audio = "";
 
         string section = "";
-        foreach (var rawLine in raw.Split('\n'))
+        foreach (var rawLine in lines)
         {
             string line = rawLine.Trim();
             if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal)) continue;
@@ -39,8 +43,11 @@ public static class OsuBeatmapParser
             else if (section == "[Metadata]")
             {
                 if (key.Equals("TitleUnicode", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(val))
+                {
                     title = val;
-                else if (key.Equals("Title", StringComparison.OrdinalIgnoreCase) && title == fallbackName && !string.IsNullOrEmpty(val))
+                    hasTitleUnicode = true;
+                }
+                else if (key.Equals("Title", StringComparison.OrdinalIgnoreCase) && !hasTitleUnicode && !string.IsNullOrEmpty(val))
                     title = val;
                 else if (key.Equals("ArtistUnicode", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(val))
                     artist = val;
@@ -55,12 +62,13 @@ public static class OsuBeatmapParser
 
     public static ParsedChart Parse(string songId, string chartName, string raw)
     {
-        var header = ParseHeader(raw, songId);
+        var lines = raw.Split('\n');
+        var header = ParseHeaderFromLines(lines, songId);
         var timingRaw = new List<(double TimeMs, double Bpm)>();
         var hitLines = new List<string>();
 
         string section = "";
-        foreach (var rawLine in raw.Split('\n'))
+        foreach (var rawLine in lines)
         {
             string line = rawLine.Trim();
             if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal)) continue;
@@ -76,11 +84,12 @@ public static class OsuBeatmapParser
                 if (p.Length >= 2 &&
                     double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double tMs) &&
                     double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double beatLen) &&
-                    beatLen > 0)
+                    double.IsFinite(tMs) && double.IsFinite(beatLen) && beatLen > 0)
                 {
+                    double bpm = 60000.0 / beatLen;
                     bool uninherited = p.Length < 7 || p[6].Trim() != "0";
-                    if (uninherited)
-                        timingRaw.Add((tMs, 60000.0 / beatLen));
+                    if (uninherited && bpm > 0 && double.IsFinite(bpm))
+                        timingRaw.Add((tMs, bpm));
                 }
             }
             else if (section == "[HitObjects]")
@@ -131,12 +140,13 @@ public static class OsuBeatmapParser
         {
             var p = line.Split(',');
             if (p.Length < 5) continue;
-            if (!double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x)) continue;
-            if (!double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double timeMs)) continue;
+            if (!double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x) || !double.IsFinite(x)) continue;
+            if (!double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double timeMs) || !double.IsFinite(timeMs)) continue;
             if (!int.TryParse(p[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int typeBits)) continue;
             if (!int.TryParse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hitSound)) continue;
 
-            int lane = (int)Math.Floor(x * 6.0 / 512.0) + 1;
+            double laneRaw = Math.Floor(x * 6.0 / 512.0) + 1.0;
+            int lane = laneRaw < 1 ? 1 : laneRaw > 6 ? 6 : (int)laneRaw;
             double startSec = timeMs / 1000.0;
             double endSec = startSec;
             bool isHoldBit = (typeBits & 128) != 0;
@@ -147,12 +157,12 @@ public static class OsuBeatmapParser
                 var extras = p[5].Split(':');
                 if (isHoldBit && extras.Length >= 1 &&
                     double.TryParse(extras[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double endMs) &&
-                    endMs > timeMs)
+                    double.IsFinite(endMs) && endMs > timeMs)
                 {
                     endSec = endMs / 1000.0;
                 }
                 int hsIdx = isHoldBit ? 1 : 0;
-                if (extras.Length > hsIdx && extras[hsIdx] == "3")
+                if (extras.Length > hsIdx && extras[hsIdx].Trim() == "3")
                     isBrawl = true;
             }
 

@@ -15,6 +15,7 @@ public sealed class BmsEventGrid
 {
     public const int BaseTicks = 192;
     public const int FineTicks = 768;
+    public const int MaxMeasure = 999_999;
     private const int FinePerBase = FineTicks / BaseTicks;
     private const double SameTimeEpsilon = 1e-9;
 
@@ -94,9 +95,10 @@ public sealed class BmsEventGrid
             yield return spareChannel;
     }
 
-    /// <summary>기존 출력과 같은 192분할 반올림 위치(768분할 절대 칸 번호).</summary>
+    /// <summary>기존 출력과 같은 192분할 반올림 위치(768분할 절대 칸 번호). 비유한/범위 초과 값은 -1.</summary>
     private static long BasePos(double beat)
     {
+        if (!double.IsFinite(beat) || beat > MaxMeasure) return -1;
         if (beat < 0) beat = 0;
         long measure = (long)Math.Floor(beat);
         long tick = (long)Math.Round((beat - measure) * BaseTicks);
@@ -109,6 +111,7 @@ public sealed class BmsEventGrid
     private long Resolve(string channel, double beat, bool isEnd, long minPos)
     {
         long g = BasePos(beat);
+        if (g < 0) return -1;
         if (g < minPos)
         {
             // 192분할로는 시작과 같은 칸이 되는 아주 짧은 홀드: 시작 바로 다음 1/768 칸

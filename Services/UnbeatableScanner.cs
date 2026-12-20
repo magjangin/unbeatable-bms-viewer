@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.Text;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using Fmod5Sharp;
+using Fmod5Sharp.FmodTypes;
 using UnbeatableBmsViewer.Models;
 using UnbeatableBmsViewer.Parsers;
 
@@ -40,18 +42,19 @@ public static class UnbeatableScanner
                 ScanAssetsFile(dlc, isBundle: true, allCharts, failures);
         }
 
-        // 곡별로 그룹핑 (Title + AudioFilename 기준)
+        // 곡별로 그룹핑 (Title 기준, 비어 있으면 에셋 이름)
         var songs = allCharts
             .GroupBy(x => string.IsNullOrWhiteSpace(x.Header.Title) ? x.Slot.Name : x.Header.Title, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
                 var first = g.First().Header;
+                string title = string.IsNullOrWhiteSpace(first.Title) ? g.Key : first.Title;
                 var slots = g.Select(x => x.Slot)
                     .OrderBy(s => DifficultyOrder(s.Difficulty))
                     .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                string id = SanitizeId(first.Title);
-                return new SongEntry(id, first.Title, first.Artist, first.AudioFilename, slots);
+                string id = SanitizeId(title);
+                return new SongEntry(id, title, first.Artist, first.AudioFilename, slots);
             })
             .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -68,16 +71,22 @@ public static class UnbeatableScanner
         var am = new AssetsManager();
         try
         {
-            AssetsFileInstance afile;
+            // AssetsTools.NET 3.0.2의 LoadBundleFile(path)/LoadAssetsFile(path)는 실패 시 내부 FileStream을 닫지 않아
+            // Windows에서 파일 핸들이 누수되므로, 호출 측에서 스트림 수명을 직접 관리한다.
+            using var fs = File.OpenRead(filePath);
+            AssetsFileInstance? afile;
             if (isBundle)
             {
-                var bun = am.LoadBundleFile(filePath, unpackIfPacked: false);
+                var bun = am.LoadBundleFile(fs, filePath, unpackIfPacked: false)
+                    ?? throw new InvalidDataException("번들 파일을 열지 못했습니다.");
                 afile = am.LoadAssetsFileFromBundle(bun, 0, loadDeps: false);
             }
             else
             {
-                afile = am.LoadAssetsFile(filePath, loadDeps: false);
+                afile = am.LoadAssetsFile(fs, filePath, loadDeps: false);
             }
+            if (afile == null)
+                throw new InvalidDataException("에셋 파일을 열지 못했습니다.");
 
             foreach (var info in afile.file.GetAssetsOfType(AssetClassID.TextAsset))
             {
@@ -199,6 +208,7 @@ public static class UnbeatableScanner
         string titleNorm = NormalizeKey(song.Title);
         string stemNorm = NormalizeKey(targetStem);
 
+        (byte[] Bytes, string Ext)? fallback = null;
         foreach (var bankName in new[] { "BGM.bank", "Master.bank" })
         {
             string bankPath = Path.Combine(saDir, bankName);
@@ -206,38 +216,155 @@ public static class UnbeatableScanner
 
             try
             {
-                byte[] bankBytes = File.ReadAllBytes(bankPath);
-                int searchPos = 0;
-                while (searchPos < bankBytes.Length)
-                {
-                    int fsbIdx = bankBytes.AsSpan(searchPos).IndexOf("FSB5"u8);
-                    if (fsbIdx < 0) break;
-                    int absIdx = searchPos + fsbIdx;
-                    searchPos = absIdx + 4;
-
-                    if (!FsbLoader.TryLoadFsbFromByteArray(bankBytes[absIdx..], out var bank) || bank == null)
-                        continue;
-
-                    foreach (var sample in bank.Samples)
-                    {
-                        string sName = NormalizeKey(sample.Name ?? "");
-                        if (string.IsNullOrEmpty(sName)) continue;
-
-                        if ((!string.IsNullOrEmpty(stemNorm) && sName.Contains(stemNorm, StringComparison.OrdinalIgnoreCase)) ||
-                            (!string.IsNullOrEmpty(titleNorm) && titleNorm.Length >= 3 && sName.Contains(titleNorm, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            if (sample.RebuildAsStandardFileFormat(out byte[]? audio, out string? ext) &&
-                                audio != null && !string.IsNullOrEmpty(ext))
-                            {
-                                return (audio, ext);
-                            }
-                        }
-                    }
-                }
+                var exact = SearchBankFile(bankPath, stemNorm, titleNorm, ref fallback);
+                if (exact != null)
+                    return exact;
             }
             catch
             {
                 // 다음 뱅크 시도
+            }
+        }
+        return fallback;
+    }
+
+    /// <summary>FSB5 헤더에서 전체 블록 길이를 계산한다. 버전·크기 오버플로·남은 파일 길이 초과 시 false.</summary>
+    public static bool TryReadFsb5Length(ReadOnlySpan<byte> header, long remainingBytes, out long totalLength)
+    {
+        totalLength = 0;
+        if (header.Length < 24 || !header[..4].SequenceEqual("FSB5"u8))
+            return false;
+
+        uint version = BinaryPrimitives.ReadUInt32LittleEndian(header[4..8]);
+        if (version > 1)
+            return false;
+
+        uint numSamples = BinaryPrimitives.ReadUInt32LittleEndian(header[8..12]);
+        if (numSamples == 0)
+            return false;
+
+        long headerSize = version == 0 ? 64L : 60L;
+        uint sampleHeadersSize = BinaryPrimitives.ReadUInt32LittleEndian(header[12..16]);
+        uint nameTableSize = BinaryPrimitives.ReadUInt32LittleEndian(header[16..20]);
+        uint dataSize = BinaryPrimitives.ReadUInt32LittleEndian(header[20..24]);
+
+        totalLength = headerSize + sampleHeadersSize + nameTableSize + dataSize;
+        if (totalLength <= headerSize || totalLength > remainingBytes || totalLength > Array.MaxLength)
+            return false;
+
+        return true;
+    }
+
+    private static (byte[] Bytes, string Ext)? SearchBankFile(
+        string bankPath,
+        string stemNorm,
+        string titleNorm,
+        ref (byte[] Bytes, string Ext)? fallback)
+    {
+        // 300MB급 .bank 전체를 File.ReadAllBytes + 슬라이스 복사하지 않도록 스트림으로 FSB5 경계만 찾아 해당 블록만 읽는다.
+        using var fs = File.OpenRead(bankPath);
+        long fileLen = fs.Length;
+        byte[] buffer = new byte[64 * 1024];
+        byte[] header = new byte[24];
+        int carry = 0;
+        long bufStart = 0;
+
+        while (fs.Position < fileLen)
+        {
+            int read = fs.Read(buffer, carry, buffer.Length - carry);
+            if (read == 0) break;
+            int valid = carry + read;
+
+            int searchFrom = 0;
+            bool jumped = false;
+            while (searchFrom <= valid - 4)
+            {
+                int rel = buffer.AsSpan(searchFrom, valid - searchFrom).IndexOf("FSB5"u8);
+                if (rel < 0) break;
+
+                long absIdx = bufStart + searchFrom + rel;
+                long remaining = fileLen - absIdx;
+                if (remaining < 24) return null;
+
+                long resumePos = fs.Position;
+                fs.Position = absIdx;
+                fs.ReadExactly(header);
+                if (TryReadFsb5Length(header, remaining, out long totalLength))
+                {
+                    fs.Position = absIdx;
+                    byte[] fsbBytes = new byte[totalLength];
+                    fs.ReadExactly(fsbBytes);
+                    FmodSoundBank? bank = null;
+                    bool loaded = false;
+                    try
+                    {
+                        loaded = FsbLoader.TryLoadFsbFromByteArray(fsbBytes, out bank) && bank != null;
+                    }
+                    catch
+                    {
+                        loaded = false;
+                    }
+
+                    if (loaded && bank != null)
+                    {
+                        var exact = FindSample(bank, stemNorm, titleNorm, ref fallback);
+                        if (exact != null)
+                            return exact;
+
+                        // 유효한 FSB5 블록 전체를 건너뛰어 오디오 데이터 내부의 우연한 "FSB5" 오탐을 막는다.
+                        fs.Position = absIdx + totalLength;
+                        bufStart = fs.Position;
+                        carry = 0;
+                        jumped = true;
+                        break;
+                    }
+                }
+
+                fs.Position = resumePos;
+                searchFrom += rel + 4;
+            }
+
+            if (jumped) continue;
+            carry = Math.Min(3, valid);
+            Buffer.BlockCopy(buffer, valid - carry, buffer, 0, carry);
+            bufStart = fs.Position - carry;
+        }
+
+        return null;
+    }
+
+    private static (byte[] Bytes, string Ext)? FindSample(
+        FmodSoundBank bank,
+        string stemNorm,
+        string titleNorm,
+        ref (byte[] Bytes, string Ext)? fallback)
+    {
+        foreach (var sample in bank.Samples)
+        {
+            string sName = NormalizeKey(sample.Name ?? "");
+            if (string.IsNullOrEmpty(sName)) continue;
+
+            bool exact = (!string.IsNullOrEmpty(stemNorm) && sName == stemNorm) ||
+                         (!string.IsNullOrEmpty(titleNorm) && titleNorm.Length >= 3 && sName == titleNorm);
+            if (exact)
+            {
+                if (sample.RebuildAsStandardFileFormat(out byte[]? audio, out string? ext) &&
+                    audio != null && !string.IsNullOrEmpty(ext))
+                {
+                    return (audio, ext);
+                }
+                continue;
+            }
+
+            if (fallback == null &&
+                ((!string.IsNullOrEmpty(stemNorm) && sName.Contains(stemNorm, StringComparison.Ordinal)) ||
+                 (!string.IsNullOrEmpty(titleNorm) && titleNorm.Length >= 3 && sName.Contains(titleNorm, StringComparison.Ordinal))))
+            {
+                if (sample.RebuildAsStandardFileFormat(out byte[]? fbAudio, out string? fbExt) &&
+                    fbAudio != null && !string.IsNullOrEmpty(fbExt))
+                {
+                    fallback = (fbAudio, fbExt);
+                }
             }
         }
         return null;
@@ -262,8 +389,11 @@ public static class UnbeatableScanner
 
     public static void RunVerifyCli(string gameRoot, string query)
     {
-        var songs = ScanSongs(gameRoot);
+        var failures = new List<string>();
+        var songs = ScanSongs(gameRoot, failures);
         Console.WriteLine($"Total songs: {songs.Count} (total charts: {songs.Sum(s => s.Charts.Count)})");
+        foreach (var failure in failures)
+            Console.WriteLine($"  [WARN] Unreadable: {failure}");
         var song = string.IsNullOrWhiteSpace(query)
             ? songs.FirstOrDefault()
             : songs.FirstOrDefault(s => s.Title.Contains(query, StringComparison.OrdinalIgnoreCase));
@@ -277,8 +407,9 @@ public static class UnbeatableScanner
         foreach (var slot in song.Charts.Take(4))
         {
             var chart = LoadChart(song, slot);
-            string bms = BmsExporter.ToBms(chart, song.Title);
-            Console.WriteLine($"  Chart [{slot.Difficulty}] {slot.Name}: BPM={chart.InitialBpm:0.##}, Notes={chart.Notes.Count} (Tap={chart.TapCount}, Hold={chart.HoldCount}), BMS={bms.Split('\n').Length} lines");
+            var export = BmsExporter.Export(chart, song.Title);
+            string warnSuffix = string.IsNullOrEmpty(export.WarningText) ? "" : $", WARN={export.WarningText}";
+            Console.WriteLine($"  Chart [{slot.Difficulty}] {slot.Name}: BPM={chart.InitialBpm:0.##}, Notes={chart.Notes.Count} (Tap={chart.TapCount}, Hold={chart.HoldCount}), BMS={export.Text.Split('\n').Length} lines{warnSuffix}");
         }
     }
 }
