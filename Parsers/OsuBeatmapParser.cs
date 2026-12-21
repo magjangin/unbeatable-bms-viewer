@@ -98,7 +98,8 @@ public static class OsuBeatmapParser
             }
         }
 
-        timingRaw.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
+        // 동일 시각 타이밍 포인트의 파일 내 순서를 유지하도록 안정 정렬 사용
+        timingRaw = timingRaw.OrderBy(t => t.TimeMs).ToList();
         var bpmEvents = new List<BpmEvent>();
         if (timingRaw.Count == 0)
         {
@@ -212,7 +213,7 @@ public static class OsuBeatmapParser
                 noteType));
         }
 
-        notes.Sort((a, b) => a.TimeSec.CompareTo(b.TimeSec));
+        notes = notes.OrderBy(n => n.TimeSec).ToList();
         double durationSec = notes.Count > 0 ? notes.Max(n => Math.Max(n.TimeSec, n.EndTimeSec)) : 0.0;
 
         return new ParsedChart(

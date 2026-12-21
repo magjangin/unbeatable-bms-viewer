@@ -48,4 +48,32 @@ public sealed class OsuBeatmapParserTests
         Assert.Contains("#TITLE Waiting", bms);
         Assert.Contains("#BPM 120", bms);
     }
+
+    [Fact]
+    public void Parse_PreservesFileOrderForSimultaneousTimingPoints()
+    {
+        const string osu = """
+            osu file format v14
+
+            [Metadata]
+            Title: Same Time
+            Version: Hard
+
+            [TimingPoints]
+            0,500,4,1,0,100,1,0
+            1000,500,4,1,0,100,1,0
+            1000,400,4,1,0,100,1,0
+
+            [HitObjects]
+            64,192,1400,1,0,0:0:0:0:
+            """;
+
+        var chart = OsuBeatmapParser.Parse("same", "Hard", osu);
+
+        Assert.Equal(3, chart.BpmEvents.Count);
+        Assert.Equal(120.0, chart.BpmEvents[1].Bpm, 6);
+        Assert.Equal(150.0, chart.BpmEvents[2].Bpm, 6);
+        // 1000ms(0.5마디) 이후 400ms 구간은 마지막 타이밍 포인트인 150 BPM 기준 0.25마디
+        Assert.Equal(0.75, chart.Notes[0].MeasureBeat, 6);
+    }
 }

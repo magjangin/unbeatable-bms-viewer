@@ -94,16 +94,21 @@ public partial class MainWindow : Window
         ChartCombo.ItemsSource = _currentSlots.Select(s => $"[{s.Difficulty}] {s.Name}").ToList();
         if (_currentSlots.Count > 0)
             ChartCombo.SelectedIndex = 0;
+        else
+        {
+            ChartInfoText.Text = "표시할 차트가 없습니다.";
+            BmsPreviewBox.Text = string.Empty;
+            RawPreviewBox.Text = string.Empty;
+        }
     }
 
     private async void OnChartSelected(object? sender, SelectionChangedEventArgs e)
     {
-        int songIdx = SongList.SelectedIndex;
+        // 검색으로 SongList.ItemsSource가 바뀌어도 현재 선택된 곡과 _currentSlots가 어긋나지 않도록 _currentSong을 기준으로 사용
+        var song = _currentSong;
         int chartIdx = ChartCombo.SelectedIndex;
-        if (songIdx < 0 || songIdx >= _filteredSongs.Count) return;
-        if (chartIdx < 0 || chartIdx >= _currentSlots.Count) return;
+        if (song == null || chartIdx < 0 || chartIdx >= _currentSlots.Count) return;
 
-        var song = _filteredSongs[songIdx];
         var slot = _currentSlots[chartIdx];
         int generation = ++_chartLoadGeneration;
         _currentChart = null;
