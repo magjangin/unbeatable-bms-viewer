@@ -67,13 +67,14 @@ public sealed class BmsExportRulesTests
     }
 
     [Fact]
-    public void Export_ReportsSimultaneousNotesOnSameChannel()
+    public void Export_KeepsSimultaneousNotesAndReportsOnlyWhatDoesNotFit()
     {
-        var chart = OsuBeatmapParser.Parse("song", "Hard", Osu(
+        static BmsExportResult Run(int count) => BmsExporter.Export(OsuBeatmapParser.Parse("song", "Hard", Osu(
             "0,500,4,2,0,100,1,0",
-            "0,192,500,1,0,0:0:0:0:\n10,192,500,1,0,0:0:0:0:"));
-        var result = BmsExporter.Export(chart);
+            string.Join('\n', Enumerable.Repeat("0,192,500,1,0,0:0:0:0:", count)))));
 
+        Assert.Equal(0, Run(5).MergedNotes); // 두 번째부터는 1/768마디 간격의 옆 칸 (3칸까지)
+        var result = Run(8);
         Assert.Equal(1, result.MergedNotes);
         Assert.Contains("1개 노트가 겹쳐 합쳐졌습니다", result.WarningText);
     }

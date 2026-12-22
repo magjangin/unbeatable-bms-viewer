@@ -7,7 +7,7 @@
 A standalone BMS viewer & exporter for **UNBEATABLE**.
 
 ## Features
-- Scans **134 songs / 695** official beatmaps (`osu file format v14`) from the base game + DLC in `resources.assets` and `StreamingAssets\DLC\*.dlc`
+- Scans **157 songs / 836** official beatmaps (`osu file format v14`, including headerless ones that start with `//output from TaroNuke's unity editor`) from the base game + DLC in `resources.assets` and `StreamingAssets\DLC\*.dlc`
 - Parses UNBEATABLE's left/right Flip toggle and note types (`Default`, `Dodge`, `Setpiece`, `Hold`, `Double`, `Spam`, `Brawl`)
 - Converts to `.bms` in the `#BMSEDITER_PROFILE unbeatable` format (`16/11/12` right, `13/14/15` left, `18` flip)
 - Extracts FMOD FSB5 audio from `BGM.bank` / `Master.bank`, and supports whole-folder export
@@ -15,7 +15,7 @@ A standalone BMS viewer & exporter for **UNBEATABLE**.
 ## BMS Output Rules
 - Channels and keysound codes follow the `#BMSEDITER_PROFILE` format above.
 - Audio offset: measure 0 is the first (uninherited) timing point; earlier notes are shifted by whole measures and the offset accounts for it. `#BMSEDITER_OFFSET <ms>` is written right below `#BMSEDITER_PROFILE` in `0.####` format and omitted when 0 (editor rule: chart time = audio time + ms/1000, limited to ±60000 ms).
-- Collisions: events that land on the same channel and slot (192 per measure) are never overwritten. A hold end wins and the following hold start/note is moved 1/768 measure later; distinct times that round to the same slot are placed at their own 1/768 position. Truly simultaneous notes that still cannot be placed are merged, and the status bar shows a "N notes overlapped and were merged" warning.
+- Collisions: events that land on the same channel and slot (192 per measure) are never overwritten. A hold end wins and the following hold start/note is moved 1/768 measure later; distinct times that round to the same slot are placed at their own 1/768 position. Simultaneous notes are kept by moving them to free slots up to 3/768 measure away. Only when those slots are also taken are they merged, and the status bar shows a "N notes overlapped and were merged" warning.
 - BPM table: BPM values are rounded to the printed precision (3 decimals) and registered once in `#BPM01-FF`; beyond 255 distinct values the remaining changes cannot be written and a warning is shown.
 - File names: Windows-invalid characters in bundle/asset names (`<>:"/\|?*`, control characters) become `_`, trailing dots/spaces are removed, reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`) get a `_` prefix, and duplicates within one folder export become `name (2).bms`.
 

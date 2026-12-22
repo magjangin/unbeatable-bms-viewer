@@ -8,8 +8,9 @@ namespace UnbeatableBmsViewer.Services;
 /// - 같은 칸이 이미 차 있으면 절대 덮어쓰지 않는다:
 ///   1) 홀드 끝 뒤에 오는 시작/단노트는 1/768마디 뒤로, 시작 앞에 오는 홀드 끝은 1/768마디 앞으로 한 칸 이동
 ///   2) 실제 시각이 다른데 192분할 반올림으로 겹친 경우 768분할 원래 위치(또는 ±1칸)에 배치
-///   3) 그래도 안 되면 프로필에 예비 채널이 있을 때만 예비 채널 사용
-///   4) 모두 실패하면 병합(누락) 이벤트로 집계 → <see cref="MergedCount"/>
+///   3) 같은 시각의 동시 노트도 버리지 않고 1/768마디 옆 빈 칸에 둔다(끝은 앞, 나머지는 뒤부터. 단노트는 3칸 옆까지 본다)
+///   4) 그래도 안 되면 프로필에 예비 채널이 있을 때만 예비 채널 사용
+///   5) 모두 실패하면 병합(누락) 이벤트로 집계 → <see cref="MergedCount"/>
 /// </summary>
 public sealed class BmsEventGrid
 {
@@ -31,7 +32,7 @@ public sealed class BmsEventGrid
     {
         foreach (var ch in Candidates(channel, spareChannel))
         {
-            long pos = Resolve(ch, beat, isEnd: false, minPos: long.MinValue);
+            long pos = Resolve(ch, beat, isEnd: false, minPos: long.MinValue, isTap: true);
             if (pos < 0) continue;
             _slots[(ch, pos)] = new Slot(code, false, beat);
             return true;
@@ -108,7 +109,7 @@ public sealed class BmsEventGrid
     private static double ExactFine(double beat) => Math.Max(0, beat) * FineTicks;
 
     /// <summary>배치 가능한 칸을 찾는다(상태 변경 없음). 없으면 -1.</summary>
-    private long Resolve(string channel, double beat, bool isEnd, long minPos)
+    private long Resolve(string channel, double beat, bool isEnd, long minPos, bool isTap = false)
     {
         long g = BasePos(beat);
         if (g < 0) return -1;
@@ -138,12 +139,28 @@ public sealed class BmsEventGrid
         }
         else
         {
-            return -1; // 같은 채널, 같은 시각: 진짜 동시 노트
+            // 같은 채널, 같은 시각의 동시 노트: 게임 채보에 실제로 있으므로(단노트+홀드 등) 버리지 않는다
+            alt = isEnd ? g - 1 : g + 1;
         }
 
-        if (alt < 0 || alt < minPos) return -1;
-        return IsFree(channel, alt) ? alt : -1;
+        if (CanUse(channel, alt, minPos)) return alt;
+
+        // 옆 칸도 차 있으면 반대쪽까지만 본다. 홀드 시작은 앞으로 당기지 않는다.
+        if (isEnd) return CanUse(channel, g + 1, minPos) ? g + 1 : -1;
+        if (CanUse(channel, g + 1, minPos)) return g + 1;
+        if (!isTap) return -1;
+        if (CanUse(channel, g - 1, minPos)) return g - 1;
+        // 단노트는 한 순간에 같은 채널로 최대 5개까지 겹치므로 3칸 옆까지 본다
+        for (int d = 2; d <= 3; d++)
+        {
+            if (CanUse(channel, g + d, minPos)) return g + d;
+            if (CanUse(channel, g - d, minPos)) return g - d;
+        }
+        return -1;
     }
+
+    private bool CanUse(string channel, long pos, long minPos) =>
+        pos >= 0 && pos >= minPos && IsFree(channel, pos);
 
     private bool IsFree(string channel, long pos) => !_slots.ContainsKey((channel, pos));
 

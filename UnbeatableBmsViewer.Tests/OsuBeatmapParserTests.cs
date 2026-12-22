@@ -76,4 +76,18 @@ public sealed class OsuBeatmapParserTests
         // 1000ms(0.5마디) 이후 400ms 구간은 마지막 타이밍 포인트인 150 BPM 기준 0.25마디
         Assert.Equal(0.75, chart.Notes[0].MeasureBeat, 6);
     }
+
+    [Fact]
+    public void IsBeatmapText_FindsHitObjectsFarBehindHeaderlessEditorOutput()
+    {
+        // 게임의 141개 비트맵은 "osu file format" 줄이 없고 [HitObjects]가 앞 256바이트 밖에 있다
+        string text = "//output from TaroNuke's unity editor v1.05\n[General]\n"
+            + string.Concat(Enumerable.Repeat("//comment line\n", 200))
+            + "[HitObjects]\n0,192,1000,1,0,0:0:0:0:\n";
+        Assert.True(UnbeatableScanner.IsBeatmapText(System.Text.Encoding.UTF8.GetBytes(text)));
+        Assert.True(UnbeatableScanner.IsBeatmapText("osu file format v14\n[HitObjects]\n"u8));
+        Assert.False(UnbeatableScanner.IsBeatmapText("Dear Diary,Dear Diary/audio.wav"u8));
+        Assert.False(UnbeatableScanner.IsBeatmapText("RIFF\0\0\0\0FEV [HitObjects]"u8));
+        Assert.False(UnbeatableScanner.IsBeatmapText([]));
+    }
 }

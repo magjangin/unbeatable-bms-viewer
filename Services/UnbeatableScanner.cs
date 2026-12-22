@@ -112,12 +112,7 @@ public static class UnbeatableScanner
                         continue;
                 }
 
-                if (bytes == null || bytes.Length < 40) continue;
-
-                string head = Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 256));
-                if (!head.Contains("osu file format", StringComparison.OrdinalIgnoreCase) &&
-                    !head.Contains("[HitObjects]", StringComparison.OrdinalIgnoreCase))
-                    continue;
+                if (bytes == null || !IsBeatmapText(bytes)) continue;
 
                 string fullText = Encoding.UTF8.GetString(bytes);
                 var header = OsuBeatmapParser.ParseHeader(fullText, name ?? $"chart_{info.PathId}");
@@ -134,6 +129,15 @@ public static class UnbeatableScanner
             am.UnloadAll(true);
         }
     }
+
+    /// <summary>
+    /// 비트맵 텍스트인지 본문 전체에서 <c>[HitObjects]</c>를 찾아 판단한다. 게임에는 <c>osu file format</c> 줄 없이
+    /// <c>//output from TaroNuke's unity editor</c>로 시작하는 비트맵이 많고, 그 [HitObjects]는 1600바이트 뒤에도 있어
+    /// 앞부분만 보면 조용히 빠진다.
+    /// </summary>
+    public static bool IsBeatmapText(ReadOnlySpan<byte> bytes) =>
+        bytes[..Math.Min(bytes.Length, 256)].IndexOf((byte)0) < 0 && // 오디오 뱅크 같은 이진 자료는 바로 제외
+        bytes.IndexOf("[HitObjects]"u8) >= 0;
 
     private static bool TryReadTextAssetDirect(AssetsFile file, AssetFileInfo info, out string? name, out byte[]? bytes)
     {
