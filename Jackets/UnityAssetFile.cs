@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
@@ -83,7 +84,7 @@ public sealed class UnityAssetFile : IDisposable
         if (typed)
         {
             texture = TextureFile.ReadTextureFile(_am.GetBaseField(file, info));
-            if (!IsValidSize(texture.m_Width, texture.m_Height) || texture.m_StreamData.size > MaxImageBytes) return null;
+            if (!IsValidSize(texture.m_Width, texture.m_Height) || texture.m_StreamData.offset > long.MaxValue || texture.m_StreamData.size > MaxImageBytes) return null;
             raw = texture.FillPictureData(file);
         }
         else
@@ -142,7 +143,7 @@ public sealed class UnityAssetFile : IDisposable
         if (asset.Length == 0) return (_main, _main.file.GetAssetsOfType(AssetClassID.Texture2D).FirstOrDefault());
 
         int mark = asset.LastIndexOf('#');
-        if (mark >= 0 && long.TryParse(asset.AsSpan(mark + 1), out long id))
+        if (mark >= 0 && long.TryParse(asset.AsSpan(mark + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out long id))
         {
             var file = mark == 0 ? _main : Entry(asset[..mark]);
             return (file, file?.file.GetAssetInfo(id));
@@ -195,7 +196,7 @@ public sealed class UnityAssetFile : IDisposable
         var r = file.Reader;
         r.Position = info.GetAbsoluteByteOffset(file);
         ReadString(r);          // m_Name
-        if (int.TryParse(file.Metadata.UnityVersion.Split('.')[0], out int major) && major < 6000)
+        if (int.TryParse(file.Metadata.UnityVersion.Split('.')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int major) && major < 6000)
             r.ReadInt32();      // m_ForcedFallbackFormat (Unity 6에서 없어졌다)
         r.ReadInt32();          // m_DownscaleFallback, m_IsAlphaChannelOptional
         int width = r.ReadInt32(), height = r.ReadInt32();
@@ -233,9 +234,13 @@ public sealed class UnityAssetFile : IDisposable
         {
             var entry = _bundle.file.BlockAndDirInfo.DirectoryInfos
                 .FirstOrDefault(d => string.Equals(Path.GetFileName(d.Name), name, StringComparison.OrdinalIgnoreCase));
-            if (entry == null || offset > entry.DecompressedSize - size) return null;
-            _bundle.file.DataReader.Position = entry.Offset + offset;
-            return _bundle.file.DataReader.ReadBytes(size);
+            if (entry == null || entry.Offset < 0 || offset < 0 || offset > entry.DecompressedSize - size || entry.Offset > long.MaxValue - offset) return null;
+            long pos = entry.Offset + offset;
+            var reader = _bundle.file.DataReader;
+            if (reader.BaseStream.CanSeek && size > reader.BaseStream.Length - pos) return null;
+            reader.Position = pos;
+            byte[] data = reader.ReadBytes(size);
+            return data.Length == size ? data : null;
         }
 
         string path = Path.Combine(Path.GetDirectoryName(_path) ?? string.Empty, name);

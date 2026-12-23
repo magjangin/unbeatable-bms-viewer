@@ -23,9 +23,11 @@ public static class BmsExporter
         var sb = new StringBuilder();
         sb.AppendLine("*---------------------- HEADER FIELD");
         sb.AppendLine("#PLAYER 1");
-        sb.AppendLine($"#TITLE {titleOverride ?? chart.Title} [{chart.ChartName}]");
+        string safeTitle = (titleOverride ?? chart.Title).Replace('\r', ' ').Replace('\n', ' ');
+        string safeChartName = chart.ChartName.Replace('\r', ' ').Replace('\n', ' ');
+        sb.AppendLine($"#TITLE {safeTitle} [{safeChartName}]");
         if (!string.IsNullOrWhiteSpace(chart.Artist))
-            sb.AppendLine($"#ARTIST {chart.Artist}");
+            sb.AppendLine($"#ARTIST {chart.Artist.Replace('\r', ' ').Replace('\n', ' ')}");
         sb.AppendLine("#SUBTITLE UNBEATABLE");
         double initialBpm = chart.InitialBpm > 0 && double.IsFinite(chart.InitialBpm) ? chart.InitialBpm : 120.0;
         sb.AppendLine($"#BPM {initialBpm.ToString("0.###", CultureInfo.InvariantCulture)}");
@@ -67,13 +69,17 @@ public static class BmsExporter
             warnings.Add($"BPM 종류가 {MaxBpmTableSize}개를 넘어 BPM 변경 {droppedBpmChanges}개를 출력하지 못했습니다");
 
         // 0마디보다 앞선 노트가 있으면 마디 단위로 뒤로 밀어 전부 담는다 (오프셋에 반영됨)
-        double minBeat = chart.Notes.Count > 0 ? chart.Notes.Min(n => n.MeasureBeat) : 0.0;
-        if (chart.BpmEvents.Count > 0)
-            minBeat = Math.Min(minBeat, chart.BpmEvents.Min(b => b.MeasureBeat));
-        double beatShift = minBeat < 0 && double.IsFinite(minBeat) ? Math.Ceiling(-minBeat) : 0.0;
+        double minBeat = 0.0;
+        foreach (var n in chart.Notes)
+            if (double.IsFinite(n.MeasureBeat) && n.MeasureBeat < minBeat)
+                minBeat = n.MeasureBeat;
+        foreach (var b in chart.BpmEvents)
+            if (double.IsFinite(b.MeasureBeat) && b.MeasureBeat < minBeat)
+                minBeat = b.MeasureBeat;
+        double beatShift = minBeat < 0 ? Math.Ceiling(-minBeat) : 0.0;
 
         double? offsetMs = ComputeEditorOffsetMs(chart, emittedBpmChanges, beatShift);
-        if (offsetMs is { } off)
+        if (offsetMs is { } off && double.IsFinite(off))
         {
             if (Math.Abs(off) > EditorOffsetLimitMs)
             {
@@ -183,24 +189,30 @@ public static class BmsExporter
             return null;
         }
 
-        double initialBpm = Math.Round(chart.InitialBpm, 3);
-        double chartSec = ChartSecondsAt(initialBpm > 0 && double.IsFinite(initialBpm) ? initialBpm : chart.InitialBpm, emittedBpmChanges, anchorBeat + beatShift, beatShift);
+        if (!double.IsFinite(anchorBeat) || !double.IsFinite(anchorTimeSec))
+            return null;
+
+        double roundedInitial = Math.Round(chart.InitialBpm, 3);
+        double initialBpm = double.IsFinite(roundedInitial) && roundedInitial > 0 ? roundedInitial : 120.0;
+        double chartSec = ChartSecondsAt(initialBpm, emittedBpmChanges, anchorBeat + beatShift, beatShift);
         return (chartSec - anchorTimeSec) * 1000.0;
     }
 
     /// <summary>#BPM과 마디(1.0 = 4/4 한 마디) 위치에 놓인 BPM 변경만으로 계산한 차트 시각(초).</summary>
     public static double ChartSecondsAt(double initialBpm, IReadOnlyList<(double Beat, double Bpm)> bpmChanges, double beat, double beatShift = 0.0)
     {
+        if (!double.IsFinite(beat)) return 0.0;
         double sec = 0.0;
         double curBeat = 0.0;
-        double bpm = initialBpm > 0 ? initialBpm : 120.0;
+        double bpm = double.IsFinite(initialBpm) && initialBpm > 0 ? initialBpm : 120.0;
         foreach (var (changeBeat, changeBpm) in bpmChanges.OrderBy(c => c.Beat))
         {
+            if (!double.IsFinite(changeBeat)) continue;
             double b = Math.Max(0, changeBeat + beatShift);
             if (b >= beat) break;
             sec += (b - curBeat) * 240.0 / bpm;
             curBeat = b;
-            if (changeBpm > 0) bpm = changeBpm;
+            if (double.IsFinite(changeBpm) && changeBpm > 0) bpm = changeBpm;
         }
         return sec + (beat - curBeat) * 240.0 / bpm;
     }

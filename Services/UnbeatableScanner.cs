@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 using AssetsTools.NET;
 using AssetsTools.NET.Extra;
@@ -244,9 +245,10 @@ public static class UnbeatableScanner
                 if (exact != null)
                     return exact;
             }
-            catch
+            catch (Exception ex)
             {
                 // 다음 뱅크 시도
+                Trace.TraceWarning($"[UnbeatableScanner] 뱅크 검색 실패 ({bankName}): {ex.Message}");
             }
         }
         return fallback;

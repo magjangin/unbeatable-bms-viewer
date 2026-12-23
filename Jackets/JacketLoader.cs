@@ -155,16 +155,34 @@ public sealed class JacketLoader : IDisposable
 
     private static void SaveCache(string path, Bitmap bitmap)
     {
+        string temp = path + "." + Environment.CurrentManagedThreadId + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string temp = path + "." + Environment.CurrentManagedThreadId + ".tmp";
             using (var stream = File.Create(temp)) bitmap.Save(stream, new PngBitmapEncoderOptions());
             File.Move(temp, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            TryDeleteFile(temp);
             Trace.WriteLine($"[JacketLoader] 캐시 저장 실패: {ex.Message}"); // 다음에 다시 읽으면 되므로 넘어간다.
+        }
+        catch
+        {
+            TryDeleteFile(temp);
+            throw;
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"[JacketLoader] 임시 파일 삭제 실패: {ex.Message}");
         }
     }
 
@@ -174,8 +192,16 @@ public sealed class JacketLoader : IDisposable
         try
         {
             if (!Directory.Exists(dir)) return;
-            var files = new DirectoryInfo(dir).GetFiles("*.png");
+            var dirInfo = new DirectoryInfo(dir);
+            var files = dirInfo.GetFiles("*.png");
             foreach (var old in files.OrderByDescending(f => f.LastWriteTimeUtc).Skip(keep)) old.Delete();
+
+            // 비정상 종료로 남은 오래된 임시 파일 정리
+            var cutoff = DateTime.UtcNow.AddMinutes(-10);
+            foreach (var tmp in dirInfo.GetFiles("*.tmp"))
+            {
+                if (tmp.LastWriteTimeUtc < cutoff) tmp.Delete();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -188,5 +214,10 @@ public sealed class JacketLoader : IDisposable
         _disposed = true;
         _queue.Clear();
         if (ReferenceEquals(Current, this)) Current = null;
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            _ready.Clear();
+            _order.Clear();
+        }
     }
 }
