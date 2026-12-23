@@ -4,21 +4,21 @@ namespace UnbeatableBmsViewer.Services;
 
 /// <summary>
 /// 마디/채널별 BMS 이벤트 배치 그리드.
-/// - 기본은 한 마디 192분할에 반올림 배치 (기존 출력과 동일)
+/// - 한 마디 768분할에 반올림 배치하고, 줄 길이는 최대공약수로 줄인다
 /// - 같은 칸이 이미 차 있으면 절대 덮어쓰지 않는다:
 ///   1) 홀드 끝 뒤에 오는 시작/단노트는 1/768마디 뒤로, 시작 앞에 오는 홀드 끝은 1/768마디 앞으로 한 칸 이동
-///   2) 실제 시각이 다른데 192분할 반올림으로 겹친 경우 768분할 원래 위치(또는 ±1칸)에 배치
+///   2) 실제 시각이 다른데 반올림으로 겹친 경우 시각 순서대로 ±1칸에 배치
 ///   3) 같은 시각의 동시 노트도 버리지 않고 1/768마디 옆 빈 칸에 둔다(끝은 앞, 나머지는 뒤부터. 단노트는 3칸 옆까지 본다)
 ///   4) 그래도 안 되면 프로필에 예비 채널이 있을 때만 예비 채널 사용
 ///   5) 모두 실패하면 병합(누락) 이벤트로 집계 → <see cref="MergedCount"/>
 /// </summary>
 public sealed class BmsEventGrid
 {
-    public const int BaseTicks = 192;
     public const int FineTicks = 768;
     public const int MaxMeasure = 999_999;
-    private const int FinePerBase = FineTicks / BaseTicks;
     private const double SameTimeEpsilon = 1e-9;
+    /// <summary>시작보다 앞이나 같은 칸이 된 홀드 끝을 시작 뒤로 옮길 수 있는 최대 칸 수</summary>
+    private const int MaxHoldEndPush = 4;
 
     private readonly record struct Slot(string Code, bool IsEnd, double Beat);
 
@@ -96,17 +96,17 @@ public sealed class BmsEventGrid
             yield return spareChannel;
     }
 
-    /// <summary>기존 출력과 같은 192분할 반올림 위치(768분할 절대 칸 번호). 비유한/범위 초과 값은 -1.</summary>
+    /// <summary>
+    /// 이벤트를 놓을 768분할 절대 칸 번호. 192분할로 반올림하면 1/128·1/256마디나 5·7연음이
+    /// 최대 1/384마디 어긋난다(줄 길이는 AppendLines가 최대공약수로 줄이므로 길어지지 않는다).
+    /// </summary>
     private static long BasePos(double beat)
     {
         if (!double.IsFinite(beat) || beat > MaxMeasure) return -1;
         if (beat < 0) beat = 0;
         long measure = (long)Math.Floor(beat);
-        long tick = (long)Math.Round((beat - measure) * BaseTicks);
-        return measure * FineTicks + tick * FinePerBase;
+        return measure * FineTicks + (long)Math.Round((beat - measure) * FineTicks, MidpointRounding.AwayFromZero);
     }
-
-    private static double ExactFine(double beat) => Math.Max(0, beat) * FineTicks;
 
     /// <summary>배치 가능한 칸을 찾는다(상태 변경 없음). 없으면 -1.</summary>
     private long Resolve(string channel, double beat, bool isEnd, long minPos, bool isTap = false)
@@ -115,8 +115,8 @@ public sealed class BmsEventGrid
         if (g < 0) return -1;
         if (g < minPos)
         {
-            // 192분할로는 시작과 같은 칸이 되는 아주 짧은 홀드: 시작 바로 다음 1/768 칸
-            return minPos - g <= FinePerBase && IsFree(channel, minPos) ? minPos : -1;
+            // 시작과 같은 칸이 되는 아주 짧은 홀드: 시작 바로 다음 1/768 칸
+            return minPos - g <= MaxHoldEndPush && IsFree(channel, minPos) ? minPos : -1;
         }
         if (!_slots.TryGetValue((channel, g), out var existing))
             return g;
@@ -132,10 +132,8 @@ public sealed class BmsEventGrid
         }
         else if (Math.Abs(existing.Beat - beat) > SameTimeEpsilon)
         {
-            // 서로 다른 시각이 192분할 반올림으로 겹침 → 768분할 원래 위치
-            alt = (long)Math.Round(ExactFine(beat));
-            if (alt == g)
-                alt = beat > existing.Beat ? g + 1 : g - 1;
+            // 서로 다른 시각이 768분할 반올림으로 겹침 → 시각 순서대로 옆 칸
+            alt = beat > existing.Beat ? g + 1 : g - 1;
         }
         else
         {

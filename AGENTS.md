@@ -6,7 +6,7 @@
 - **에셋 스캔:** `UNBEATABLE_Data\resources.assets`(Unity 6 TypeTree 미포함 TextAsset 직접 바이너리 리더 폴백 및 크기 경계 검사 포함) 및 `StreamingAssets\DLC\*.dlc` 번들에서 본편+DLC **157곡 / 836개** 공식 `osu file format v14` 비트맵을 스캔한다. `AssetsTools.NET`의 `LoadBundleFile(path)`/`LoadAssetsFile(path)`는 실패 시 내부 스트림이 누수되므로 호출 측 `using var fs = File.OpenRead(...)`로 스트림 수명을 관리한다.
 - **BMS 규격:** `#BMSEDITER_PROFILE unbeatable` (`16/11/12` 우측 Top/Mid/Low, `13/14/15` 좌측 Top/Mid/Low, `18` Flip/Center, `Default`/`Dodge`/`Setpiece`/`Hold`/`Double`/`Spam`/`Brawl` 키음 매핑).
 - **오디오 추출:** `StreamingAssets\BGM.bank` / `Master.bank`를 스트림으로 스캔해 `FSB5` 헤더 경계를 검증한 뒤 해당 블록만 읽어 매칭하고(정확 일치 우선, 부분 일치 폴백), 무손실 추출한다.
-- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **40개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
+- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **45개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
 
 ```powershell
 dotnet build "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.csproj" -c Release
@@ -20,7 +20,15 @@ dotnet "H:\source\repos\unbeatable-bms-viewer\bin\Release\net10.0\UnbeatableBmsV
 - 같은 채널·같은 순간의 노트는 실제 채보에 있다(본편·DLC 21개 채보에 노트 393개). 예전에는 하나로 합쳐 버렸지만, 이제 Rust판과 같이 1/768마디 옆 빈 칸에 둔다(홀드 끝은 앞, 나머지는 뒤부터). 양옆까지 차 있을 때만 합치고 경고한다.
 - 단노트는 `0, +1, -1, +2, -2, +3, -3`(1/768마디) 순으로 빈 칸을 찾는다. 한 순간에 같은 채널로 최대 5개까지 겹치기 때문이다.
 - **채보 판별(2026-12-22):** 채보인지는 본문 전체에서 `[HitObjects]`를 찾아 판단한다. 141개 채보는 `osu file format` 줄 없이 `//output from TaroNuke's unity editor`로 시작하고 `[HitObjects]`가 1600바이트 뒤에도 있다. **실패했던 방법:** 앞 256바이트만 보던 예전 코드는 141개 채보(Waiting, NO SIGNAL 등)를 경고 없이 빠뜨렸다.
-- **전곡 비교(2026-12-22):** 836개 채보에서 Rust판과 곡·채보 목록이 같다. 남은 차이는 1/384마디 이내의 위치와 `ambush_unwinnable`(한 마디 500개가 넘는 노트, 양쪽 모두 경고 표시)뿐이다.
+- **전곡 비교(2026-12-22):** 836개 채보에서 Rust판과 곡·채보 목록이 같다. 남은 차이는 위치 반올림(2026-12-23 768분할로 바꿔 해소)과 `ambush_unwinnable`(한 마디 500개가 넘는 노트, 양쪽 모두 경고 표시)뿐이다.
+
+## 노트를 놓는 격자 (2026-12-23)
+
+- 노트와 BPM 변경은 한 마디 **768분할**에 반올림해 놓고, 줄 길이는 최대공약수로 줄인다(`Services/BmsEventGrid.cs`의 `BasePos`). Rust판 `fine_tick`와 같은 규칙이며, 두 판을 함께 고친다.
+- 예전에는 192분할에 먼저 반올림하고 칸이 겹칠 때만 768분할을 썼다. 그래서 5·7연음처럼 격자 밖에 놓인 노트가 최대 1/384마디(BPM 120에서 5.2ms) 어긋났다. **192분할로 되돌리지 말 것.**
+- 전체 836개 채보를 모드 파서로 다시 읽은 비교: 3ms 넘게 어긋난 노트 315 → 0개(28개 채보 → 0개, 최대 2.49ms). 합쳐진 208개는 장난 채보 `ambush unwinnable`에서 한 순간에 8개 넘게 겹친 `Brawl`이다. **변속·스윙이 들어간 채보는 다시 뽑는 편이 좋다.**
+- 두 판 비교(2026-12-23): 829개 채보 중 827개가 두 판에서 완전히 같다. 나머지는 이웃 칸 하나와 `ambush unwinnable`이다.
+- 테스트: `BmsEventGridPlacementTests` 포함 xUnit 45개 통과.
 
 ## 화면 모양 (2026-12-23)
 
