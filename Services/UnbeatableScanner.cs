@@ -4,6 +4,7 @@ using AssetsTools.NET;
 using AssetsTools.NET.Extra;
 using Fmod5Sharp;
 using Fmod5Sharp.FmodTypes;
+using Hwa.Jackets;
 using UnbeatableBmsViewer.Models;
 using UnbeatableBmsViewer.Parsers;
 
@@ -28,18 +29,25 @@ public static class UnbeatableScanner
         if (!Directory.Exists(dataDir)) return [];
 
         var allCharts = new List<(OsuBeatmapParser.OsuHeader Header, ChartSlot Slot)>();
+        var covers = new Dictionary<(string File, long PathId), SongCover>();
 
         // 1. resources.assets (공식 본편 비트맵)
         string resAssets = Path.Combine(dataDir, "resources.assets");
         if (File.Exists(resAssets))
+        {
             ScanAssetsFile(resAssets, isBundle: false, allCharts, failures);
+            UnbeatableCovers.Collect(resAssets, covers);
+        }
 
         // 2. StreamingAssets/DLC/*.dlc (DLC Unity AssetBundle)
         string dlcDir = Path.Combine(dataDir, "StreamingAssets", "DLC");
         if (Directory.Exists(dlcDir))
         {
             foreach (var dlc in Directory.GetFiles(dlcDir, "*.dlc"))
+            {
                 ScanAssetsFile(dlc, isBundle: true, allCharts, failures);
+                UnbeatableCovers.Collect(dlc, covers);
+            }
         }
 
         // 곡별로 그룹핑 (Title 기준, 비어 있으면 에셋 이름)
@@ -54,7 +62,12 @@ public static class UnbeatableScanner
                     .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 string id = SanitizeId(title);
-                return new SongEntry(id, title, first.Artist, first.AudioFilename, slots);
+                var cover = slots.Select(s => covers.GetValueOrDefault((s.SourceFile, s.PathId))).FirstOrDefault(c => c != null);
+                return new SongEntry(id, title, first.Artist, first.AudioFilename, slots)
+                {
+                    Jacket = cover?.Jacket,
+                    JacketArtist = cover?.Artist,
+                };
             })
             .OrderBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -198,6 +211,13 @@ public static class UnbeatableScanner
         1 => $"{songCount}곡 발견 — 읽지 못한 파일 1개: {failures[0]}",
         _ => $"{songCount}곡 발견 — 읽지 못한 파일 {failures.Count}개 (첫 번째: {failures[0]})",
     };
+
+    public static JacketPixels? LoadCover(SongEntry song)
+    {
+        if (song.Jacket == null) return null;
+        using var file = new UnityAssetFile(song.Jacket.File);
+        return file.Read(song.Jacket.Asset);
+    }
 
     public static ParsedChart LoadChart(SongEntry song, ChartSlot slot)
         => OsuBeatmapParser.Parse(song.Id, slot.Difficulty, slot.RawOsuText);

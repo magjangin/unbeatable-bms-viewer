@@ -7,6 +7,7 @@
 **UNBEATABLE** 専用のスタンドアロン BMS ビューア & エクスポーターです。
 
 ## 主な機能
+- 曲リスト：ゲーム画面のように左端にジャケットを表示し、曲名・アーティストで検索できます。ジャケットは詳細画面にも表示され、フォルダーごとの抽出では `cover.png` として保存されます。
 - `resources.assets` および `StreamingAssets\DLC\*.dlc` から本編 + DLC の **157 曲 / 836 個**の公式ビートマップ（`osu file format v14`。ヘッダー行がなく `//output from TaroNuke's unity editor` で始まるものを含む）をスキャン
 - UNBEATABLE の左右 Flip 切り替えとノーツタイプ（`Default`、`Dodge`、`Setpiece`、`Hold`、`Double`、`Spam`、`Brawl`）を解析
 - `#BMSEDITER_PROFILE unbeatable`（`16/11/12` 右、`13/14/15` 左、`18` フリップ）形式の `.bms` へ変換

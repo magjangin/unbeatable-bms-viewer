@@ -6,7 +6,7 @@
 - **에셋 스캔:** `UNBEATABLE_Data\resources.assets`(Unity 6 TypeTree 미포함 TextAsset 직접 바이너리 리더 폴백 및 크기 경계 검사 포함) 및 `StreamingAssets\DLC\*.dlc` 번들에서 본편+DLC **157곡 / 836개** 공식 `osu file format v14` 비트맵을 스캔한다. `AssetsTools.NET`의 `LoadBundleFile(path)`/`LoadAssetsFile(path)`는 실패 시 내부 스트림이 누수되므로 호출 측 `using var fs = File.OpenRead(...)`로 스트림 수명을 관리한다.
 - **BMS 규격:** `#BMSEDITER_PROFILE unbeatable` (`16/11/12` 우측 Top/Mid/Low, `13/14/15` 좌측 Top/Mid/Low, `18` Flip/Center, `Default`/`Dodge`/`Setpiece`/`Hold`/`Double`/`Spam`/`Brawl` 키음 매핑).
 - **오디오 추출:** `StreamingAssets\BGM.bank` / `Master.bank`를 스트림으로 스캔해 `FSB5` 헤더 경계를 검증한 뒤 해당 블록만 읽어 매칭하고(정확 일치 우선, 부분 일치 폴백), 무손실 추출한다.
-- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **28개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
+- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **40개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
 
 ```powershell
 dotnet build "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.csproj" -c Release
@@ -30,3 +30,16 @@ dotnet "H:\source\repos\unbeatable-bms-viewer\bin\Release\net10.0\UnbeatableBmsV
 - `Styles/Hwa.axaml`은 도구 31곳이 함께 쓰는 공통 모양이다(버튼·탭 크기, 카드, 순서 번호, 빈 목록 안내). **이 저장소에서만 고치지 말 것.** 이 도구에만 필요한 모양은 `App.axaml`이나 화면 파일에 둔다. 강조색과 바탕색은 `App.axaml`의 `FluentTheme.Palettes`에 있다.
 - 빈 목록에는 다음에 할 일을 적는다(`StackPanel Classes="empty"`). 목록 항목 수 바인딩은 `IsVisible="{Binding !#목록이름.ItemCount}"`.
 - 화면 확인은 Avalonia.Headless로 실제 앱을 창 없이 띄워 그림으로 뽑아서 했다(어두운 테마). 마우스로 직접 눌러 보는 실기는 하지 않았다.
+
+## 곡 목록과 자켓 (2026-12-23)
+
+- 왼쪽 목록은 리듬게임 곡 목록처럼 **맨 왼쪽에 자켓**이 온다. 자켓을 빼거나 글자만 있는 목록으로 되돌리지 말 것(사용자 요청).
+- 자켓 출처: 곡 표가 가리키는 Sprite. 본편은 `resources.assets`의 `BeatmapIndex`, DLC는 각 `.dlc`의 `DlcSongIndex`이고 곡 한 개의 칸 순서가 같다(`UnbeatableCovers.Parse`). 비트맵 TextAsset의 PathId로 곡과 짝을 짓는다. 이야기에서만 나오는 26곡은 자켓이 없다.
+- 제목 출처: 비트맵 머리말의 제목·아티스트(전과 같음).
+- 상세 화면에도 커버가 나오고 폴더째 추출에 `cover.png`가 들어간다(전에는 커버를 아예 읽지 않았다).
+- 화면에 보이는 제목·아티스트는 목록과 상세 제목에만 쓴다. BMS의 `#TITLE`과 추출 폴더 이름은 전과 같다.
+- `Jackets/`와 `Styles/SongList.axaml`은 BMS 뷰어 8곳이 함께 쓰는 같은 파일이다. **한 곳만 고치지 말 것.** 게임마다 다른 것은 자켓 위치(`JacketRef`)와 제목을 정하는 부분뿐이다.
+- 읽는 방식: 화면에 보이는 줄만 요청하고, 방금 보인 것부터 작업자 2개가 읽는다. 한 파일은 한 작업자만 연다. 번들은 풀지 않고 필요한 조각만 읽는다(`unpackIfPacked: false`).
+- 줄인 그림(짧은 변 112px)은 `%LOCALAPPDATA%\hwa-bms-viewer\jackets\unbeatable`에 남아 다음 실행 때 바로 나온다. 게임 파일의 크기나 수정 시각이 바뀌면 새로 읽고, 4000장을 넘으면 오래된 것부터 지운다. 폴더를 통째로 지워도 된다.
+- 자켓을 읽지 못하면 ♪ 칸으로 두고 목록·변환·추출은 그대로 돌아간다.
+- 확인: 실제 게임 자료로 모든 곡의 자켓을 읽어 보고, 창 없이 띄운 앱에서 목록·선택·중간으로 바로 내리기를 그림으로 확인했다.

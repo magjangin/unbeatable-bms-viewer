@@ -1,0 +1,65 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:j="using:Hwa.Jackets">
+  <!--
+    리듬게임 곡 목록처럼 맨 왼쪽에 자켓이 보이는 목록. BMS 뷰어들이 같은 파일을 쓴다.
+    songs       줄 모양(여백·모서리·고른 줄의 왼쪽 막대). 줄 내용은 화면마다 정한다.
+    songs.rows  줄 내용까지 SongRow(자켓·제목·아티스트·정보)로 정한다. wide를 더하면 자켓 칸이 16:9가 된다.
+  -->
+  <Style Selector="ListBox.songs">
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.songs > ListBoxItem">
+    <Setter Property="Padding" Value="7,6" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.songs > ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemControlHighlightAccentBrush}" />
+  </Style>
+  <Style Selector="ListBox.songs Border.jacket">
+    <Setter Property="Width" Value="56" />
+    <Setter Property="Height" Value="56" />
+  </Style>
+  <Style Selector="ListBox.songs.wide Border.jacket">
+    <Setter Property="Width" Value="96" />
+    <Setter Property="Height" Value="54" />
+  </Style>
+  <Style Selector="ListBox.songs TextBlock.title">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="ListBox.songs TextBlock.artist">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="ListBox.songs TextBlock.info">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{DynamicResource HwaMuted}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+
+  <Style Selector="ListBox.songs > ListBoxItem:selected TextBlock.artist, ListBox.songs > ListBoxItem:selected TextBlock.info">
+    <Setter Property="Foreground" Value="#E3E7F0" />
+  </Style>
+
+  <Style Selector="ListBox.songs.rows">
+    <Setter Property="ItemTemplate">
+      <DataTemplate x:DataType="j:SongRow">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" ToolTip.Tip="{Binding}" ToolTip.ShowDelay="700">
+          <j:JacketThumb Jacket="{Binding Jacket}" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Classes="title" Text="{Binding Title}" />
+            <TextBlock Classes="artist" Text="{Binding Artist}" IsVisible="{Binding HasArtist}" />
+            <TextBlock Classes="info" Text="{Binding Info}" IsVisible="{Binding HasInfo}" />
+          </StackPanel>
+        </Grid>
+      </DataTemplate>
+    </Setter>
+  </Style>
+</Styles>

@@ -1,7 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Hwa.Jackets;
 using UnbeatableBmsViewer.Models;
 using UnbeatableBmsViewer.Services;
 
@@ -13,6 +15,7 @@ public partial class MainWindow : Window
     private List<SongEntry> _filteredSongs = [];
     private List<ChartSlot> _currentSlots = [];
     private SongEntry? _currentSong;
+    private int _coverGeneration;
     private ParsedChart? _currentChart;
     private string _currentBms = string.Empty;
     private string _currentWarning = string.Empty;
@@ -24,6 +27,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var jackets = new JacketLoader("unbeatable"); // 곡 목록의 자켓을 읽는다.
+        Closed += (_, _) => jackets.Dispose();
         InitGuide();
         PathBox.Text = UnbeatableScanner.DefaultGamePath;
         _ = ScanAsync();
@@ -44,6 +49,7 @@ public partial class MainWindow : Window
         _currentBms = string.Empty;
         _currentWarning = string.Empty;
         SongTitleText.Text = "곡을 선택하세요";
+        _ = ShowCoverAsync(null);
         ChartInfoText.Text = "곡과 난이도를 선택하면 BMS가 표시됩니다.";
         BmsPreviewBox.Text = string.Empty;
         RawPreviewBox.Text = string.Empty;
@@ -75,7 +81,7 @@ public partial class MainWindow : Window
             : _allSongs.Where(s =>
                 s.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 s.Artist.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-        SongList.ItemsSource = _filteredSongs.Select(s => $"{s.Title} ({s.Charts.Count})").ToList();
+        SongList.ItemsSource = _filteredSongs.Select(s => new SongRow(s.Title, s.Artist, $"채보 {s.Charts.Count}개", s.Jacket)).ToList();
     }
 
     private void OnSongSelected(object? sender, SelectionChangedEventArgs e)
@@ -91,6 +97,7 @@ public partial class MainWindow : Window
         _currentWarning = string.Empty;
         UpdateExportButtons();
         SongTitleText.Text = string.IsNullOrWhiteSpace(song.Artist) ? song.Title : $"{song.Title} - {song.Artist}";
+        _ = ShowCoverAsync(song);
         _currentSlots = song.Charts.ToList();
         ChartCombo.ItemsSource = _currentSlots.Select(s => $"[{s.Difficulty}] {s.Name}").ToList();
         if (_currentSlots.Count > 0)
@@ -100,6 +107,31 @@ public partial class MainWindow : Window
             ChartInfoText.Text = "표시할 차트가 없습니다.";
             BmsPreviewBox.Text = string.Empty;
             RawPreviewBox.Text = string.Empty;
+        }
+    }
+
+    private async Task ShowCoverAsync(SongEntry? song)
+    {
+        int generation = ++_coverGeneration;
+        (CoverImage.Source as IDisposable)?.Dispose();
+        CoverImage.Source = null;
+        NoCoverText.IsVisible = true;
+        if (song?.Jacket == null) return;
+        try
+        {
+            var cover = await Task.Run(() => UnbeatableScanner.LoadCover(song) is { } pixels ? JacketLoader.ToBitmap(pixels) : null);
+            if (generation != _coverGeneration) // 그 사이 다른 곡이 선택됨
+            {
+                cover?.Dispose();
+                return;
+            }
+            CoverImage.Source = cover;
+            NoCoverText.IsVisible = cover == null;
+        }
+        catch (Exception ex)
+        {
+            if (generation == _coverGeneration)
+                StatusText.Text = $"커버를 읽지 못했습니다: {ex.Message}";
         }
     }
 
@@ -217,7 +249,7 @@ public partial class MainWindow : Window
             string? parentDir = folders[0].TryGetLocalPath();
             if (string.IsNullOrEmpty(parentDir)) return;
 
-            StatusText.Text = $"{song.Title} 추출 중 (오디오 + BMS)...";
+            StatusText.Text = $"{song.Title} 추출 중 (오디오 + 커버 + BMS)...";
 
             string outDir = Path.Combine(parentDir, FileNameSanitizer.Sanitize(song.Id, "song"));
 
@@ -225,6 +257,7 @@ public partial class MainWindow : Window
             int mergedNotes = 0;
             var warnings = new List<string>();
             bool audioSaved = false;
+            bool coverSaved = false;
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(outDir);
@@ -234,6 +267,14 @@ public partial class MainWindow : Window
                     string ext = FileNameSanitizer.Sanitize(a.Ext.TrimStart('.'), "bin");
                     File.WriteAllBytes(Path.Combine(outDir, $"music.{ext}"), a.Bytes);
                     audioSaved = true;
+                }
+
+                if (UnbeatableScanner.LoadCover(song) is { } pixels)
+                {
+                    using var cover = JacketLoader.ToBitmap(pixels);
+                    using var stream = File.Create(Path.Combine(outDir, "cover.png"));
+                    cover.Save(stream, new PngBitmapEncoderOptions());
+                    coverSaved = true;
                 }
 
                 // 같은 난이도 이름이 여러 개면 "Hard (2).bms"처럼 번호를 붙여 덮어쓰지 않는다
@@ -251,7 +292,7 @@ public partial class MainWindow : Window
             });
 
             StatusText.Text = WithWarning(
-                $"추출 완료: {outDir} (BMS {bmsSaved}개, 오디오 {(audioSaved ? "O" : "X")})",
+                $"추출 완료: {outDir} (BMS {bmsSaved}개, 오디오 {(audioSaved ? "O" : "X")}, 커버 {(coverSaved ? "O" : "X")})",
                 BmsExportResult.FormatWarnings(mergedNotes, warnings));
         }
         catch (Exception ex)

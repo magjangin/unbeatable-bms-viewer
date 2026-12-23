@@ -7,6 +7,7 @@
 A standalone BMS viewer & exporter for **UNBEATABLE**.
 
 ## Features
+- Song list: jackets on the left like the in-game list, with title and artist; the cover is also shown in the detail view and saved as `cover.png` when extracting a folder
 - Scans **157 songs / 836** official beatmaps (`osu file format v14`, including headerless ones that start with `//output from TaroNuke's unity editor`) from the base game + DLC in `resources.assets` and `StreamingAssets\DLC\*.dlc`
 - Parses UNBEATABLE's left/right Flip toggle and note types (`Default`, `Dodge`, `Setpiece`, `Hold`, `Double`, `Spam`, `Brawl`)
 - Converts to `.bms` in the `#BMSEDITER_PROFILE unbeatable` format (`16/11/12` right, `13/14/15` left, `18` flip)

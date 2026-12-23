@@ -16,11 +16,11 @@
       <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#8A94A8" Text="준비됨" />
     </Grid>
 
-    <Grid Grid.Row="1" ColumnDefinitions="340,*" ColumnSpacing="12">
+    <Grid Grid.Row="1" ColumnDefinitions="372,*" ColumnSpacing="12">
       <Grid Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="8">
-        <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="곡 검색 (제목 / 아티스트)..." TextChanged="OnSearchChanged" />
+        <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="제목·아티스트 검색" TextChanged="OnSearchChanged" />
         <Panel Grid.Row="1">
-          <ListBox x:Name="SongList" SelectionChanged="OnSongSelected"
+          <ListBox x:Name="SongList" Classes="songs rows" SelectionChanged="OnSongSelected"
                    Background="#15171F" BorderBrush="#2A2F3D" BorderThickness="1" CornerRadius="4" />
           <StackPanel x:Name="ListGuide" Classes="empty">
             <TextBlock x:Name="ListGuideTitle" Classes="section" />
@@ -33,16 +33,24 @@
 
       <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="10">
         <Border Grid.Row="0" Padding="14" CornerRadius="8" Background="#1F222C" BorderBrush="#2E3342" BorderThickness="1">
-          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-            <TextBlock x:Name="SongTitleText" Grid.Row="0" FontSize="18" FontWeight="Bold" Foreground="#F4F7FC" Text="곡을 선택하세요" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="ChartInfoText" Grid.Row="1" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#B4BFD4" Text="곡과 난이도를 선택하면 BMS가 표시됩니다." />
-            <WrapPanel Grid.Row="2" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
-              <TextBlock Text="난이도:" VerticalAlignment="Center" Foreground="#A9B3C4" />
-              <ComboBox x:Name="ChartCombo" Width="210" SelectionChanged="OnChartSelected" />
-              <Button x:Name="ExportPkgBtn" Classes="accent" Content="폴더째 추출 (ogg+BMS)" Click="OnExportPackageClicked" IsEnabled="False" ToolTip.Tip="폴더를 하나 만들어 괄호 안의 파일을 한 번에 저장합니다. (Ctrl+E)" />
-              <Button x:Name="ExportBmsBtn" Content=".bms 내보내기" ToolTip.Tip="지금 보고 있는 채보 하나만 저장합니다. (Ctrl+S)" Click="OnExportBmsClicked" IsEnabled="False" />
-              <Button x:Name="CopyBmsBtn" Content="BMS 복사" Click="OnCopyBmsClicked" IsEnabled="False" />
-            </WrapPanel>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <Border Width="144" Height="144" CornerRadius="8" ClipToBounds="True" Background="#14161D" BorderBrush="#343A4C" BorderThickness="1">
+              <Panel>
+                <TextBlock x:Name="NoCoverText" Text="NO COVER" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" Foreground="#5B6478" />
+                <Image x:Name="CoverImage" Stretch="Uniform" />
+              </Panel>
+            </Border>
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+              <TextBlock x:Name="SongTitleText" Grid.Row="0" FontSize="18" FontWeight="Bold" Foreground="#F4F7FC" Text="곡을 선택하세요" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="ChartInfoText" Grid.Row="1" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#B4BFD4" Text="곡과 난이도를 선택하면 BMS가 표시됩니다." />
+              <WrapPanel Grid.Row="2" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+                <TextBlock Text="난이도:" VerticalAlignment="Center" Foreground="#A9B3C4" />
+                <ComboBox x:Name="ChartCombo" Width="210" SelectionChanged="OnChartSelected" />
+                <Button x:Name="ExportPkgBtn" Classes="accent" Content="폴더째 추출 (ogg+커버+BMS)" Click="OnExportPackageClicked" IsEnabled="False" ToolTip.Tip="폴더를 하나 만들어 괄호 안의 파일을 한 번에 저장합니다. (Ctrl+E)" />
+                <Button x:Name="ExportBmsBtn" Content=".bms 내보내기" ToolTip.Tip="지금 보고 있는 채보 하나만 저장합니다. (Ctrl+S)" Click="OnExportBmsClicked" IsEnabled="False" />
+                <Button x:Name="CopyBmsBtn" Content="BMS 복사" Click="OnCopyBmsClicked" IsEnabled="False" />
+              </WrapPanel>
+            </Grid>
           </Grid>
         </Border>
 

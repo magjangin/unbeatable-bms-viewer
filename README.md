@@ -5,6 +5,7 @@
 **UNBEATABLE** 전용 독립 BMS 뷰어 & 추출기입니다.
 
 ## 주요 기능
+- 곡 목록: 게임 화면처럼 맨 왼쪽에 자켓이 보이고 제목·아티스트로 검색됩니다. 커버는 상세 화면에도 나오고 폴더째 추출에 `cover.png`로 들어갑니다.
 - `resources.assets` 및 `StreamingAssets\DLC\*.dlc`에서 본편+DLC **157곡 / 836개** 공식 비트맵(`osu file format v14` 및 헤더 줄 없는 `//output from TaroNuke's unity editor` 형식) 스캔
 - UNBEATABLE 좌/우 Flip 토글 및 노트 타입(`Default`, `Dodge`, `Setpiece`, `Hold`, `Double`, `Spam`, `Brawl`) 파싱
 - `#BMSEDITER_PROFILE unbeatable` (`16/11/12` 우측, `13/14/15` 좌측, `18` 플립) 규격 `.bms` 변환

@@ -7,6 +7,7 @@
 **UNBEATABLE** 专用的独立 BMS 查看器与导出工具。
 
 ## 主要功能
+- 曲目列表：像游戏里一样在最左侧显示封面，可按曲名、艺术家搜索。封面也显示在详情中，并在整个文件夹导出时保存为 `cover.png`。
 - 从 `resources.assets` 和 `StreamingAssets\DLC\*.dlc` 扫描本体 + DLC 共 **157 首 / 836 个**官方谱面（`osu file format v14`，包括没有文件头、以 `//output from TaroNuke's unity editor` 开头的谱面）
 - 解析 UNBEATABLE 的左右 Flip 切换和音符类型（`Default`、`Dodge`、`Setpiece`、`Hold`、`Double`、`Spam`、`Brawl`）
 - 转换为 `#BMSEDITER_PROFILE unbeatable`（`16/11/12` 右侧，`13/14/15` 左侧，`18` 翻转）格式的 `.bms`

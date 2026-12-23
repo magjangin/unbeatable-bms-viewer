@@ -1,3 +1,5 @@
+using Hwa.Jackets;
+
 namespace UnbeatableBmsViewer.Models;
 
 public sealed record SongEntry(
@@ -6,7 +8,12 @@ public sealed record SongEntry(
     string Artist,
     string AudioKey,
     IReadOnlyList<ChartSlot> Charts
-);
+)
+{
+    /// <summary>게임 곡 표에 있는 자켓과 그린 사람. 이야기에서만 나오는 곡처럼 자켓이 없는 곡도 있다.</summary>
+    public JacketRef? Jacket { get; init; }
+    public string? JacketArtist { get; init; }
+}
 
 public sealed record ChartSlot(
     string Name,

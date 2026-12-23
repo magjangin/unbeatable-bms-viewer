@@ -10,5 +10,6 @@
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="/Styles/Hwa.axaml" />
+    <StyleInclude Source="/Styles/SongList.axaml" />
   </Application.Styles>
 </Application>
