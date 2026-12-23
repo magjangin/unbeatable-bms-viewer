@@ -1,6 +1,6 @@
 # unbeatable-bms-viewer (`AGENTS.md`)
 
-**UNBEATABLE (Steam App ID `2240620`)** 전용 독립 BMS 뷰어 & 추출기(`.NET 10.0` + `Avalonia 12.2.1` + `AssetsTools.NET 3.0.2` + `Fmod5Sharp 3.0.1`).
+**UNBEATABLE (Steam App ID `2240620`)** 전용 독립 BMS 뷰어 & 추출기(`.NET 10.0` + `Avalonia 12.2.2` + `AssetsTools.NET 3.0.2` + `Fmod5Sharp 3.0.1`).
 
 - **대상 경로:** `H:\steam\steamapps\common\UNBEATABLE` (Steam Build `27282936`, LastUpdated `2026-12-11`, `AutoUpdateBehavior=0` 미고정)
 - **에셋 스캔:** `UNBEATABLE_Data\resources.assets`(Unity 6 TypeTree 미포함 TextAsset 직접 바이너리 리더 폴백 및 크기 경계 검사 포함) 및 `StreamingAssets\DLC\*.dlc` 번들에서 본편+DLC **157곡 / 836개** 공식 `osu file format v14` 비트맵을 스캔한다. `AssetsTools.NET`의 `LoadBundleFile(path)`/`LoadAssetsFile(path)`는 실패 시 내부 스트림이 누수되므로 호출 측 `using var fs = File.OpenRead(...)`로 스트림 수명을 관리한다.
@@ -21,3 +21,12 @@ dotnet "H:\source\repos\unbeatable-bms-viewer\bin\Release\net10.0\UnbeatableBmsV
 - 단노트는 `0, +1, -1, +2, -2, +3, -3`(1/768마디) 순으로 빈 칸을 찾는다. 한 순간에 같은 채널로 최대 5개까지 겹치기 때문이다.
 - **채보 판별(2026-12-22):** 채보인지는 본문 전체에서 `[HitObjects]`를 찾아 판단한다. 141개 채보는 `osu file format` 줄 없이 `//output from TaroNuke's unity editor`로 시작하고 `[HitObjects]`가 1600바이트 뒤에도 있다. **실패했던 방법:** 앞 256바이트만 보던 예전 코드는 141개 채보(Waiting, NO SIGNAL 등)를 경고 없이 빠뜨렸다.
 - **전곡 비교(2026-12-22):** 836개 채보에서 Rust판과 곡·채보 목록이 같다. 남은 차이는 1/384마디 이내의 위치와 `ambush_unwinnable`(한 마디 500개가 넘는 노트, 양쪽 모두 경고 표시)뿐이다.
+
+## 화면 모양 (2026-12-23)
+
+- 시작 화면에 목록 안내(찾는 중·검색 결과 없음·곡 없음)와 미리보기 안내가 나온다. 안내·끌어다 놓기·단축키는 모두 `MainWindow.Guide.cs`에 있고, 곡을 읽고 내보내는 흐름(`MainWindow.axaml.cs`)은 건드리지 않는다. 뷰어 7곳이 같은 파일을 쓴다(이름공간과 목록 이름만 다름).
+- 단축키: Ctrl+F 검색, Ctrl+E 폴더째 추출, Ctrl+S `.bms` 내보내기, F5 다시 스캔, 경로 칸에서 Enter.
+- 스캔 중인지는 상태 문구가 `중...`으로 끝나는지로 판단한다. 문구를 바꿀 때 이 끝말을 지킨다.
+- `Styles/Hwa.axaml`은 도구 31곳이 함께 쓰는 공통 모양이다(버튼·탭 크기, 카드, 순서 번호, 빈 목록 안내). **이 저장소에서만 고치지 말 것.** 이 도구에만 필요한 모양은 `App.axaml`이나 화면 파일에 둔다. 강조색과 바탕색은 `App.axaml`의 `FluentTheme.Palettes`에 있다.
+- 빈 목록에는 다음에 할 일을 적는다(`StackPanel Classes="empty"`). 목록 항목 수 바인딩은 `IsVisible="{Binding !#목록이름.ItemCount}"`.
+- 화면 확인은 Avalonia.Headless로 실제 앱을 창 없이 띄워 그림으로 뽑아서 했다(어두운 테마). 마우스로 직접 눌러 보는 실기는 하지 않았다.

@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitGuide();
         PathBox.Text = UnbeatableScanner.DefaultGamePath;
         _ = ScanAsync();
     }

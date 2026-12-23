@@ -9,15 +9,26 @@
   <Grid RowDefinitions="Auto,*" Margin="12" RowSpacing="10">
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <TextBox x:Name="PathBox" Grid.Column="0" PlaceholderText="UNBEATABLE 설치 폴더 경로" />
-      <Button Grid.Column="1" Content="폴더 스캔" Click="OnScanClicked" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button Content="폴더 찾기…" Click="OnBrowseClicked" ToolTip.Tip="게임이 설치된 폴더를 고릅니다. 폴더를 이 창에 끌어다 놓아도 됩니다." />
+        <Button Content="다시 스캔" Click="OnScanClicked" ToolTip.Tip="F5" />
+      </StackPanel>
       <TextBlock x:Name="StatusText" Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="#8A94A8" Text="준비됨" />
     </Grid>
 
     <Grid Grid.Row="1" ColumnDefinitions="340,*" ColumnSpacing="12">
       <Grid Grid.Column="0" RowDefinitions="Auto,*" RowSpacing="8">
         <TextBox x:Name="SearchBox" Grid.Row="0" PlaceholderText="곡 검색 (제목 / 아티스트)..." TextChanged="OnSearchChanged" />
-        <ListBox x:Name="SongList" Grid.Row="1" SelectionChanged="OnSongSelected"
-                 Background="#15171F" BorderBrush="#2A2F3D" BorderThickness="1" CornerRadius="4" />
+        <Panel Grid.Row="1">
+          <ListBox x:Name="SongList" SelectionChanged="OnSongSelected"
+                   Background="#15171F" BorderBrush="#2A2F3D" BorderThickness="1" CornerRadius="4" />
+          <StackPanel x:Name="ListGuide" Classes="empty">
+            <TextBlock x:Name="ListGuideTitle" Classes="section" />
+            <TextBlock x:Name="ListGuideText" Classes="hint" />
+            <Button x:Name="ListGuideClear" Content="검색어 지우기" HorizontalAlignment="Center" Click="OnClearSearchClicked" />
+            <Button x:Name="ListGuideBrowse" Content="폴더 찾기…" HorizontalAlignment="Center" Click="OnBrowseClicked" />
+          </StackPanel>
+        </Panel>
       </Grid>
 
       <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="10">
@@ -28,21 +39,30 @@
             <WrapPanel Grid.Row="2" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
               <TextBlock Text="난이도:" VerticalAlignment="Center" Foreground="#A9B3C4" />
               <ComboBox x:Name="ChartCombo" Width="210" SelectionChanged="OnChartSelected" />
-              <Button x:Name="ExportBmsBtn" Content=".bms 내보내기" Click="OnExportBmsClicked" IsEnabled="False" />
+              <Button x:Name="ExportPkgBtn" Classes="accent" Content="폴더째 추출 (ogg+BMS)" Click="OnExportPackageClicked" IsEnabled="False" ToolTip.Tip="폴더를 하나 만들어 괄호 안의 파일을 한 번에 저장합니다. (Ctrl+E)" />
+              <Button x:Name="ExportBmsBtn" Content=".bms 내보내기" ToolTip.Tip="지금 보고 있는 채보 하나만 저장합니다. (Ctrl+S)" Click="OnExportBmsClicked" IsEnabled="False" />
               <Button x:Name="CopyBmsBtn" Content="BMS 복사" Click="OnCopyBmsClicked" IsEnabled="False" />
-              <Button x:Name="ExportPkgBtn" Content="폴더째 추출 (ogg+BMS)" Click="OnExportPackageClicked" IsEnabled="False" />
             </WrapPanel>
           </Grid>
         </Border>
 
-        <TabControl Grid.Row="1">
-          <TabItem Header="변환된 BMS (.bms)">
-            <TextBox x:Name="BmsPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
-          </TabItem>
-          <TabItem Header="원본 비트맵 (.osu)">
-            <TextBox x:Name="RawPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
-          </TabItem>
-        </TabControl>
+        <Panel Grid.Row="1">
+          <TabControl x:Name="PreviewTabs">
+            <TabItem Header="변환된 BMS (.bms)">
+              <TextBox x:Name="BmsPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
+            </TabItem>
+            <TabItem Header="원본 비트맵 (.osu)">
+              <TextBox x:Name="RawPreviewBox" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" TextWrapping="NoWrap" />
+            </TabItem>
+          </TabControl>
+          <Border x:Name="PreviewGuide" Classes="sunken">
+            <StackPanel Classes="empty">
+              <TextBlock Classes="section" Text="왼쪽 목록에서 곡을 고르세요" />
+              <TextBlock Classes="hint" Text="고르면 변환된 BMS가 여기에 나타납니다. ↑↓ 키로 넘겨 볼 수 있습니다." />
+              <TextBlock Classes="hint" Text="Ctrl+F 검색  ·  Ctrl+E 폴더째 추출  ·  Ctrl+S .bms 내보내기  ·  F5 다시 스캔" />
+            </StackPanel>
+          </Border>
+        </Panel>
       </Grid>
     </Grid>
   </Grid>
