@@ -31,13 +31,14 @@ public static class UnbeatableScanner
 
         var allCharts = new List<(OsuBeatmapParser.OsuHeader Header, ChartSlot Slot)>();
         var covers = new Dictionary<(string File, long PathId), SongCover>();
+        var soundKeys = new Dictionary<(string File, long PathId), string>();
 
         // 1. resources.assets (공식 본편 비트맵)
         string resAssets = Path.Combine(dataDir, "resources.assets");
         if (File.Exists(resAssets))
         {
             ScanAssetsFile(resAssets, isBundle: false, allCharts, failures);
-            UnbeatableCovers.Collect(resAssets, covers);
+            UnbeatableCovers.Collect(resAssets, covers, soundKeys);
         }
 
         // 2. StreamingAssets/DLC/*.dlc (DLC Unity AssetBundle)
@@ -47,7 +48,7 @@ public static class UnbeatableScanner
             foreach (var dlc in Directory.GetFiles(dlcDir, "*.dlc"))
             {
                 ScanAssetsFile(dlc, isBundle: true, allCharts, failures);
-                UnbeatableCovers.Collect(dlc, covers);
+                UnbeatableCovers.Collect(dlc, covers, soundKeys);
             }
         }
 
@@ -58,7 +59,7 @@ public static class UnbeatableScanner
             {
                 var first = g.First().Header;
                 string title = string.IsNullOrWhiteSpace(first.Title) ? g.Key : first.Title;
-                var slots = g.Select(x => x.Slot)
+                var slots = g.Select(x => x.Slot with { SoundKey = soundKeys.GetValueOrDefault((x.Slot.SourceFile, x.Slot.PathId)) })
                     .OrderBy(s => DifficultyOrder(s.Difficulty))
                     .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                     .ToList();
@@ -223,15 +224,107 @@ public static class UnbeatableScanner
     public static ParsedChart LoadChart(SongEntry song, ChartSlot slot)
         => OsuBeatmapParser.Parse(song.Id, slot.Difficulty, slot.RawOsuText);
 
-    public static (byte[] Bytes, string Ext)? ExtractAudioBytes(string gameRoot, SongEntry song)
+    /// <summary>
+    /// 음원을 꺼낸다. 게임이 쓰는 오디오 테이블로 먼저 찾고(<see cref="FmodSoundTable"/>), 표에 없는 몇 곡만 샘플 이름으로 찾는다.
+    /// </summary>
+    public static SongAudio? ExtractAudioBytes(string gameRoot, SongEntry song)
     {
         if (string.IsNullOrWhiteSpace(gameRoot)) return null;
         string saDir = Path.Combine(gameRoot, "UNBEATABLE_Data", "StreamingAssets");
         if (!Directory.Exists(saDir)) return null;
 
-        string targetStem = Path.GetFileNameWithoutExtension(song.AudioKey ?? "").Trim();
+        return ExtractByTable(saDir, song) is { } found ? found
+            : ExtractByName(saDir, song) is { } named ? new SongAudio(named.Bytes, named.Ext)
+            : null;
+    }
+
+    private static SongAudio? ExtractByTable(string saDir, SongEntry song)
+    {
+        if (song.SoundKeys.Count == 0) return null;
+        // DLC 음원은 .dlc 번들 안에 뱅크째로 들어 있다.
+        var dlcs = song.Charts.Where(c => c.IsBundle).Select(c => c.SourceFile).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (string dlc in dlcs)
+        {
+            try
+            {
+                foreach (byte[] bank in ReadBundleBanks(dlc))
+                {
+                    using var stream = new MemoryStream(bank, writable: false);
+                    if (ExtractByTable(stream, song) is { } audio) return audio;
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[UnbeatableScanner] DLC 음원 읽기 실패 ({Path.GetFileName(dlc)}): {ex.Message}");
+            }
+        }
+
+        string master = Path.Combine(saDir, "Master.bank");
+        if (!File.Exists(master)) return null;
+        try
+        {
+            using var stream = File.OpenRead(master);
+            return ExtractByTable(stream, song);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"[UnbeatableScanner] 오디오 테이블 읽기 실패 (Master.bank): {ex.Message}");
+            return null;
+        }
+    }
+
+    private static SongAudio? ExtractByTable(Stream bankStream, SongEntry song)
+    {
+        if (FmodSoundTable.Open(bankStream) is not { } table) return null;
+        foreach (string key in song.SoundKeys)
+        {
+            if (table.Find(key) is not { } sample) continue;
+            if (!FsbLoader.TryLoadFsbFromByteArray(table.ReadSample(sample.Index, sample.Size), out var bank) || bank == null ||
+                !bank.Samples[0].RebuildAsStandardFileFormat(out byte[]? audio, out string? ext) || audio == null || string.IsNullOrEmpty(ext))
+                continue;
+
+            // 이야기용과 아케이드용처럼 같은 음원이 두 번 들어 있는 곡은 크기가 같다.
+            var others = song.SoundKeys.Where(k => k != key && table.Find(k) is { } other && other.Size != sample.Size).ToList();
+            string? note = others.Count == 0 ? null
+                : $"채보 {song.Charts.Count(c => c.SoundKey is { } k && others.Contains(k))}개는 다른 음원을 씁니다({string.Join(", ", others)})";
+            return new SongAudio(audio, ext, note);
+        }
+        return null;
+    }
+
+    private static List<byte[]> ReadBundleBanks(string bundlePath)
+    {
+        var banks = new List<byte[]>();
+        var am = new AssetsManager();
+        try
+        {
+            using var fs = File.OpenRead(bundlePath);
+            var bun = am.LoadBundleFile(fs, bundlePath, unpackIfPacked: false);
+            var afile = am.LoadAssetsFileFromBundle(bun, 0, loadDeps: false);
+            foreach (var info in afile.file.GetAssetsOfType(AssetClassID.TextAsset))
+            {
+                if (am.GetBaseField(afile, info)?["m_Script"].AsByteArray is { } bytes && bytes.AsSpan().StartsWith("RIFF"u8))
+                    banks.Add(bytes);
+            }
+        }
+        finally
+        {
+            am.UnloadAll(true);
+        }
+        return banks;
+    }
+
+    /// <summary>
+    /// 맵퍼가 흔히 쓰는 파일 이름(<c>audio.mp3</c>)은 어느 곡인지 알려 주지 않는다. 뱅크에도 <c>audio</c>라는 샘플이 65개 있어
+    /// 그대로 맞추면 엉뚱한 곡이 나온다.
+    /// </summary>
+    public static string AudioStemKey(string? audioFile) =>
+        NormalizeKey(Path.GetFileNameWithoutExtension(audioFile ?? "").Trim()) is var key && key is "audio" or "song" or "music" or "bgm" ? "" : key;
+
+    private static (byte[] Bytes, string Ext)? ExtractByName(string saDir, SongEntry song)
+    {
         string titleNorm = NormalizeKey(song.Title);
-        string stemNorm = NormalizeKey(targetStem);
+        string stemNorm = AudioStemKey(song.AudioKey);
 
         (byte[] Bytes, string Ext)? fallback = null;
         foreach (var bankName in new[] { "BGM.bank", "Master.bank" })

@@ -5,8 +5,8 @@
 - **대상 경로:** `H:\steam\steamapps\common\UNBEATABLE` (Steam Build `27282936`, LastUpdated `2026-12-11`, `AutoUpdateBehavior=0` 미고정)
 - **에셋 스캔:** `UNBEATABLE_Data\resources.assets`(Unity 6 TypeTree 미포함 TextAsset 직접 바이너리 리더 폴백 및 크기 경계 검사 포함) 및 `StreamingAssets\DLC\*.dlc` 번들에서 본편+DLC **157곡 / 836개** 공식 `osu file format v14` 비트맵을 스캔한다. `AssetsTools.NET`의 `LoadBundleFile(path)`/`LoadAssetsFile(path)`는 실패 시 내부 스트림이 누수되므로 호출 측 `using var fs = File.OpenRead(...)`로 스트림 수명을 관리한다.
 - **BMS 규격:** `#BMSEDITER_PROFILE unbeatable` (`16/11/12` 우측 Top/Mid/Low, `13/14/15` 좌측 Top/Mid/Low, `18` Flip/Center, `Default`/`Dodge`/`Setpiece`/`Hold`/`Double`/`Spam`/`Brawl` 키음 매핑).
-- **오디오 추출:** `StreamingAssets\BGM.bank` / `Master.bank`를 스트림으로 스캔해 `FSB5` 헤더 경계를 검증한 뒤 해당 블록만 읽어 매칭하고(정확 일치 우선, 부분 일치 폴백), 무손실 추출한다.
-- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **45개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
+- **오디오 추출:** 게임의 곡 이름을 뱅크의 오디오 테이블에서 찾아(`Services/FmodSoundTable.cs`) 그 샘플 하나만 읽어 무손실 추출한다. 자세한 것은 아래 "음원 찾기".
+- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **56개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
 
 ```powershell
 dotnet build "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.csproj" -c Release
@@ -14,6 +14,15 @@ dotnet test "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.Tests\Unb
 dotnet run --project "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.csproj" -c Release
 dotnet "H:\source\repos\unbeatable-bms-viewer\bin\Release\net10.0\UnbeatableBmsViewer.dll" --verify "H:\steam\steamapps\common\UNBEATABLE"
 ```
+
+## 음원 찾기 (2026-12-24)
+
+- **게임이 음원을 고르는 방법:** `RhythmTracker`가 FMOD `getSoundInfo(곡 이름)`을 부른다. 곡 이름은 곡 표의 `Song.name`이고(대소문자 가림), 뱅크의 `STBL` 조각에 "이름 해시 → 샘플 번호"가 있다. 해시는 Bob Jenkins lookup3(hashlittle2, 값 `b<<32|c`)이다. `STBL` = u32 1, u32 묶음 번호, u16 개수, u64 해시(오름차순), u16 개수, u24 샘플 번호. `SNDH` = u16 표시, u16 8, 묶음마다 u32 위치·크기.
+- **DLC 음원**은 `.dlc` 번들 안 TextAsset에 뱅크째로 들어 있다(`chicago` 43MB, `deluxeedition` 32MB). 곡 이름은 본편과 겹치지 않는다.
+- **실패했던 방법:** 비트맵의 `AudioFilename`은 대부분 `audio.mp3`이고 `Master.bank`에는 이름이 `audio`인 샘플이 65개다. 예전에는 그중 첫 번째를 골라 약 60곡(Call_Home, Stolen, HARM ASSAULT 등)에서 똑같은 엉뚱한 음원이 나왔다. **2026-12-24 전에 이 판으로 뽑은 UNBEATABLE 음원은 다시 뽑아야 한다**(채보는 그대로 써도 된다). **샘플 이름 비교를 앞세우지 말 것.** 이름 비교는 표에 없는 곡(`beat has a bad day`, `RETUNED`)에만 쓰고, `audio`·`song`·`music`·`bgm`은 이름으로 치지 않는다.
+- **결과:** 157곡 중 155곡. 153곡은 표로, 2곡은 이름으로 찾는다. `Empty Diary ~acoustic ver~`와 `retuned_wip_moped`는 게임에도 음원이 없다. 게임의 `fmodstudio.dll`에 직접 물은 168개 이름과 모두 같고, 닷넷판과 Rust판이 고른 음원도 157곡 모두 같다.
+- 한 제목에 다른 음원이 섞인 곡(Forever Now, Infinity Chase, PRONTO A MOLTO, PROPER RHYTHM)은 채보가 많은 쪽 음원을 꺼내고 나머지가 몇 개인지 경고한다.
+- 300MB 뱅크를 통째로 메모리에 올리지 않는다. 테스트: `FmodSoundTableTests`.
 
 ## 동시 노트 처리 (2026-12-22)
 

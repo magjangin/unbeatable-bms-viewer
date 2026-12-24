@@ -13,7 +13,15 @@ public sealed record SongEntry(
     /// <summary>게임 곡 표에 있는 자켓과 그린 사람. 이야기에서만 나오는 곡처럼 자켓이 없는 곡도 있다.</summary>
     public JacketRef? Jacket { get; init; }
     public string? JacketArtist { get; init; }
+
+    /// <summary>음원을 고르는 게임 안의 곡 이름. 한 제목에 여럿이면 채보가 많은 것부터.</summary>
+    public IReadOnlyList<string> SoundKeys { get; } = Charts
+        .Select(c => c.SoundKey).OfType<string>()
+        .GroupBy(k => k).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList();
 }
+
+/// <param name="Note">같은 제목인데 다른 음원을 쓰는 채보가 있을 때의 안내</param>
+public sealed record SongAudio(byte[] Bytes, string Ext, string? Note = null);
 
 public sealed record ChartSlot(
     string Name,
@@ -22,7 +30,11 @@ public sealed record ChartSlot(
     bool IsBundle,
     long PathId,
     string RawOsuText
-);
+)
+{
+    /// <summary>게임 곡 표의 이름(<c>Rhythm.BeatmapIndex.Song.name</c>). 표에 없는 비트맵이면 null.</summary>
+    public string? SoundKey { get; init; }
+}
 
 public sealed record BpmEvent(
     double TimeSec,

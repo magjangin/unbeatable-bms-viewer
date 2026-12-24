@@ -23,11 +23,14 @@ public sealed class UnbeatableCoversTests
 
         var covers = UnbeatableCovers.Parse(data.ToArray());
 
-        Assert.Equal(2, covers.Count);
+        Assert.Equal(3, covers.Count);
+        Assert.Equal("song", covers[0].Name);
         Assert.Equal([11L, 12L], covers[0].Beatmaps);
         Assert.Equal((99L, "그린 사람"), (covers[0].Cover, covers[0].Artist));
-        Assert.Equal([31L], covers[1].Beatmaps);
-        Assert.Null(covers[1].Artist);
+        Assert.Equal([21L], covers[1].Beatmaps); // 자켓이 없어도 음원 짝은 쓴다
+        Assert.Equal(0L, covers[1].Cover);
+        Assert.Equal([31L], covers[2].Beatmaps);
+        Assert.Null(covers[2].Artist);
     }
 
     [Fact]

@@ -283,6 +283,7 @@ public partial class MainWindow : Window
                     string ext = FileNameSanitizer.Sanitize(a.Ext.TrimStart('.'), "bin");
                     File.WriteAllBytes(Path.Combine(outDir, $"music.{ext}"), a.Bytes);
                     audioSaved = true;
+                    if (a.Note != null) warnings.Add(a.Note);
                 }
 
                 if (UnbeatableScanner.LoadCover(song) is { } pixels)
