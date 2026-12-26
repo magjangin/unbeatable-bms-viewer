@@ -11,20 +11,20 @@ public static class FileNameSanitizer
 
     private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "CON", "PRN", "AUX", "NUL",
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
     };
 
     /// <summary>
     /// 금지 문자(&lt;&gt;:"/\|?* 및 제어 문자)를 '_'로 바꾸고, 끝의 점/공백을 지우며,
-    /// 예약어(CON, PRN, AUX, NUL, COM1~9, LPT1~9)는 앞에 '_'를 붙인다. 비면 <paramref name="fallback"/>.
+    /// 예약어(CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1~9, LPT1~9)는 앞에 '_'를 붙인다. 비면 <paramref name="fallback"/>.
     /// </summary>
     public static string Sanitize(string? name, string fallback = "untitled")
     {
         var sb = new StringBuilder(name?.Length ?? 0);
         foreach (char c in name ?? string.Empty)
-            sb.Append(c < 32 || c is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*' ? '_' : c);
+            sb.Append(char.IsControl(c) || c is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*' ? '_' : c);
 
         string result = sb.ToString().Trim();
         if (result.Length > MaxLength)
