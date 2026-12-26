@@ -6,7 +6,7 @@
 - **에셋 스캔:** `UNBEATABLE_Data\resources.assets`(Unity 6 TypeTree 미포함 TextAsset 직접 바이너리 리더 폴백 및 크기 경계 검사 포함) 및 `StreamingAssets\DLC\*.dlc` 번들에서 본편+DLC **157곡 / 836개** 공식 `osu file format v14` 비트맵을 스캔한다. `AssetsTools.NET`의 `LoadBundleFile(path)`/`LoadAssetsFile(path)`는 실패 시 내부 스트림이 누수되므로 호출 측 `using var fs = File.OpenRead(...)`로 스트림 수명을 관리한다.
 - **BMS 규격:** `#BMSEDITER_PROFILE unbeatable` (`16/11/12` 우측 Top/Mid/Low, `13/14/15` 좌측 Top/Mid/Low, `18` Flip/Center, `Default`/`Dodge`/`Setpiece`/`Hold`/`Double`/`Spam`/`Brawl` 키음 매핑).
 - **오디오 추출:** 게임의 곡 이름을 뱅크의 오디오 테이블에서 찾아(`Services/FmodSoundTable.cs`) 그 샘플 하나만 읽어 무손실 추출한다. 자세한 것은 아래 "음원 찾기".
-- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **56개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
+- **테스트 & 패키징:** `UnbeatableBmsViewer.Tests` (xUnit, **59개 테스트**), `publish.bat`(win-x64 단일 EXE), `run.bat`(실행기).
 
 ```powershell
 dotnet build "H:\source\repos\unbeatable-bms-viewer\UnbeatableBmsViewer.csproj" -c Release

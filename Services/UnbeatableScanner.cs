@@ -279,7 +279,7 @@ public static class UnbeatableScanner
         foreach (string key in song.SoundKeys)
         {
             if (table.Find(key) is not { } sample) continue;
-            if (!FsbLoader.TryLoadFsbFromByteArray(table.ReadSample(sample.Index, sample.Size), out var bank) || bank == null ||
+            if (!FsbLoader.TryLoadFsbFromByteArray(table.ReadSample(sample.Index, sample.Size), out var bank) || bank == null || bank.Samples.Count == 0 ||
                 !bank.Samples[0].RebuildAsStandardFileFormat(out byte[]? audio, out string? ext) || audio == null || string.IsNullOrEmpty(ext))
                 continue;
 

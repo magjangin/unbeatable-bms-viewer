@@ -85,11 +85,13 @@ public partial class MainWindow
                 Title = "게임이 설치된 폴더 선택",
                 AllowMultiple = false,
             });
+            if (_isClosed) return;
             if (picked.FirstOrDefault()?.TryGetLocalPath() is { } folder) ScanFolder(folder);
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"폴더 선택 실패: {ex.Message}";
+            if (!_isClosed)
+                StatusText.Text = $"폴더 선택 실패: {ex.Message}";
         }
     }
 
