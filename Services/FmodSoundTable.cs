@@ -11,6 +11,7 @@ namespace UnbeatableBmsViewer.Services;
 public sealed class FmodSoundTable
 {
     private const int MaxTableBytes = 64 * 1024 * 1024;
+    private const long MaxSampleBytes = 512L * 1024 * 1024;
     private const ulong DataOffsetMask = 0x0FFF_FFFFUL << 6;
 
     private readonly Stream _stream;
@@ -108,7 +109,11 @@ public sealed class FmodSoundTable
     public byte[] ReadSample(int index, long size)
     {
         var (start, length, dataOffset) = _samples[index];
-        var fsb = new byte[_header.Length + length + size];
+        long total = _header.Length + length + size;
+        if (size <= 0 || size > MaxSampleBytes || total > int.MaxValue ||
+            dataOffset < 0 || _dataStart > _stream.Length - dataOffset || size > _stream.Length - (_dataStart + dataOffset))
+            throw new InvalidDataException("FSB5 샘플 크기가 유효 범위를 벗어났습니다.");
+        var fsb = new byte[total];
         _header.CopyTo(fsb, 0);
         BinaryPrimitives.WriteUInt32LittleEndian(fsb.AsSpan(8), 1);
         BinaryPrimitives.WriteUInt32LittleEndian(fsb.AsSpan(12), (uint)length);
